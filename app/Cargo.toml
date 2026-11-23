@@ -1,0 +1,13 @@
+[package]
+name = "prismcap"
+version = "0.1.0"
+edition = "2021"
+description = "Capture-card recorder and streamer for all Elgato cards (HD60 S/S+/X/Pro, 4K60 S+/Pro/X, Cam Link 4K)"
+license = "MIT"
+
+[dependencies]
+prism_engine = { path = "../engine" }
+eframe = { version = "0.29", default-features = false, features = ["glow", "default_fonts", "x11"] }
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "2"
