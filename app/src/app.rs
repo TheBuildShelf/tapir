@@ -459,6 +459,20 @@ impl App {
                 if theme::icon_button(ui, &p, Icon::Pin, "Keep window on top", self.st.topmost).clicked() {
                     self.st.topmost = !self.st.topmost;
                 }
+                {
+                    let on = self.stats.replay_on;
+                    let label = if on { "Save replay" } else { "Replay off" };
+                    let r = theme::button(ui, &p, label, if on { Kind::Primary } else { Kind::Soft }, None)
+                        .on_hover_text(format!("Save the last {} s ({})", self.st.replay_secs, crate::keys::name(&self.st.hk_replay)));
+                    if r.clicked() {
+                        if on {
+                            self.save_replay();
+                        } else {
+                            self.st.replay_on = true;
+                            self.toast("Replay buffer turning on, press again in a few seconds");
+                        }
+                    }
+                }
                 if let Some((tag, page)) = self.update.clone() {
                     if theme::button(ui, &p, &format!("Update {tag} available"), Kind::Soft, None).clicked() {
                         eng::open_path(&page, false);
