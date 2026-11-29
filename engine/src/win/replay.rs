@@ -192,7 +192,23 @@ pub fn save(c: Arc<Core>, out_dir: String, beep: bool) {
             c.toast("Replay failed: nothing recorded yet, wait a few seconds after turning it on");
             return;
         }
-        match unsafe { remux(&paths, &out) } {
+        // work on private copies: the rolling buffer deletes old segments while this runs
+        let tmpd = std::path::Path::new(&dir).join(format!("save_{}", SEG_ID.fetch_add(1, Ordering::SeqCst)));
+        let _ = std::fs::create_dir_all(&tmpd);
+        let mut copies = Vec::new();
+        for (i, p) in paths.iter().enumerate() {
+            let to = tmpd.join(format!("c{i}.mp4"));
+            if std::fs::copy(p, &to).is_ok() {
+                copies.push(to.to_string_lossy().to_string());
+            } else {
+                logln!("replay: segment {p} was already gone");
+            }
+        }
+        let t0 = Instant::now();
+        let res = unsafe { remux(&copies, &out) };
+        logln!("replay: join took {} ms ({} of {} segments)", t0.elapsed().as_millis(), copies.len(), paths.len());
+        let _ = std::fs::remove_dir_all(&tmpd);
+        match res {
             Ok(()) => {
                 logln!("replay saved: {out}");
                 c.event(Event::ReplaySaved(out));
@@ -270,9 +286,11 @@ pub unsafe fn remux(paths: &[String], out: &str) -> R<()> {
         };
         if writer.is_none() {
             let mut attrs: Option<IMFAttributes> = None;
-            MFCreateAttributes(&mut attrs, 2)?;
+            MFCreateAttributes(&mut attrs, 3)?;
             let attrs = attrs.unwrap();
             attrs.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4)?;
+            // copying finished data should never wait for the other stream
+            let _ = attrs.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1);
             let wo = wide(out);
             let wr = MFCreateSinkWriterFromURL(pcw(&wo), None, &attrs).map_err(|e| {
                 logln!("remux: can't create output: {}", e.message());
@@ -302,6 +320,7 @@ pub unsafe fn remux(paths: &[String], out: &str) -> R<()> {
         let mut v = read_next(&reader, vs);
         let mut a = if use_audio { read_next(&reader, aud) } else { None };
         let (mut vend, mut aend, mut vn, mut an) = (0i64, 0i64, 0u32, 0u32);
+        let (mut rd_ms, mut wr_ms) = (0u128, 0u128);
         for _ in 0..400_000 {
             let take_video = match (&v, &a) {
                 (None, None) => break,
@@ -312,26 +331,34 @@ pub unsafe fn remux(paths: &[String], out: &str) -> R<()> {
             if take_video {
                 let (s, ts, dur) = v.take().unwrap();
                 s.SetSampleTime(ts + voff)?;
+                let t = Instant::now();
                 wr.WriteSample(vi, &s).map_err(|e| {
                     logln!("remux: write video: {}", e.message());
                     e
                 })?;
+                wr_ms += t.elapsed().as_millis();
                 vend = vend.max(ts + dur);
                 vn += 1;
+                let t = Instant::now();
                 v = read_next(&reader, vs);
+                rd_ms += t.elapsed().as_millis();
             } else {
                 let (s, ts, dur) = a.take().unwrap();
                 s.SetSampleTime(ts + aoff)?;
+                let t = Instant::now();
                 wr.WriteSample(ai.unwrap(), &s).map_err(|e| {
                     logln!("remux: write audio: {}", e.message());
                     e
                 })?;
+                wr_ms += t.elapsed().as_millis();
                 aend = aend.max(ts + dur);
                 an += 1;
+                let t = Instant::now();
                 a = read_next(&reader, aud);
+                rd_ms += t.elapsed().as_millis();
             }
         }
-        logln!("remux: segment {k}: {vn} video samples, {an} audio samples");
+        logln!("remux: segment {k}: {vn} video samples, {an} audio samples (reading {rd_ms} ms, writing {wr_ms} ms)");
         // every segment starts at zero, so the next one starts where this one's video ended
         voff += vend;
         aoff += if aend > 0 { aend.min(vend + 2_000_000).max(vend.saturating_sub(2_000_000)) } else { vend };
