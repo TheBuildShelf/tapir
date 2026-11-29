@@ -54,6 +54,7 @@ pub struct Settings {
     pub topmost: bool,
     pub autostart: bool,
     pub check_updates: bool,
+    pub auto_update: bool,
     pub hk_rec: Hk,
     pub hk_shot: Hk,
     pub hk_replay: Hk,
@@ -111,6 +112,7 @@ impl Default for Settings {
             topmost: false,
             autostart: false,
             check_updates: true,
+            auto_update: true,
             hk_rec: hk(0x78),    // F9
             hk_shot: hk(0x79),   // F10
             hk_replay: hk(0x77), // F8
@@ -195,6 +197,7 @@ impl Settings {
             topmost: flag(&m, "topmost", d.topmost),
             autostart: flag(&m, "autostart", d.autostart),
             check_updates: flag(&m, "check_updates", d.check_updates),
+            auto_update: flag(&m, "auto_update", d.auto_update),
             hk_rec: hotkey(&m, "hk_rec", d.hk_rec),
             hk_shot: hotkey(&m, "hk_shot", d.hk_shot),
             hk_replay: hotkey(&m, "hk_replay", d.hk_replay),
@@ -229,7 +232,7 @@ impl Settings {
         for i in 0..5 {
             let _ = writeln!(o, "svc_url{i}={}\nsvc_key{i}={}\nsvc_kbps{i}={}", self.svc_url[i], self.svc_key[i], self.svc_kbps[i]);
         }
-        let _ = writeln!(o, "light={}\naccent={}\ntopmost={}\nautostart={}\ncheck_updates={}\nauto_connect={}\ntab={}", b(self.light), self.accent, b(self.topmost), b(self.autostart), b(self.check_updates), b(self.auto_connect), self.tab);
+        let _ = writeln!(o, "light={}\naccent={}\ntopmost={}\nautostart={}\ncheck_updates={}\nauto_update={}\nauto_connect={}\ntab={}", b(self.light), self.accent, b(self.topmost), b(self.autostart), b(self.check_updates), b(self.auto_update), b(self.auto_connect), self.tab);
         let _ = writeln!(o, "hk_rec={}\nhk_shot={}\nhk_replay={}\nhk_pause={}\nhk_mic={}", c(self.hk_rec), c(self.hk_shot), c(self.hk_replay), c(self.hk_pause), c(self.hk_mic));
         o
     }

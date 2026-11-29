@@ -13,7 +13,7 @@ mod stream;
 mod update;
 
 pub use library::{duration_secs, thumbnail, thumbnail_at, trim};
-pub use update::{latest_release, Release};
+pub use update::{apply_update, clean_updates, download_update, latest_release, pending_update, Release};
 
 use crate::pixels::{self, Frame};
 use crate::types::*;

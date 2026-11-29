@@ -168,6 +168,16 @@ pub fn trim(_src: &str, _start_s: f64, _end_s: f64, _out: &str) -> Result<(), St
 pub fn latest_release() -> Option<Release> {
     None
 }
+pub fn download_update(_tag: &str) -> Result<String, String> {
+    Err(MSG.into())
+}
+pub fn pending_update() -> Option<(String, String)> {
+    None
+}
+pub fn clean_updates() {}
+pub fn apply_update(_path: &str) -> Result<(), String> {
+    Err(MSG.into())
+}
 pub fn thumbnail_at(_path: &str, _max_w: usize, _at: Option<f64>) -> Option<Thumb> {
     None
 }

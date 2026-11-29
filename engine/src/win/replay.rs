@@ -23,11 +23,11 @@ pub struct ReplayBuf {
 }
 
 fn dir() -> String {
-    format!("{}\\prismcap_replay", std::env::temp_dir().display())
+    std::env::temp_dir().join("prismcap_replay").to_string_lossy().to_string()
 }
 
 fn seg_path() -> String {
-    format!("{}\\seg_{}.mp4", dir(), SEG_ID.fetch_add(1, Ordering::SeqCst))
+    std::path::Path::new(&dir()).join(format!("seg_{}.mp4", SEG_ID.fetch_add(1, Ordering::SeqCst))).to_string_lossy().to_string()
 }
 
 fn keep_segments(secs: u32) -> usize {
@@ -170,6 +170,12 @@ pub fn save(c: Arc<Core>, out_dir: String, beep: bool) {
         }
         let _ = std::fs::create_dir_all(&out_dir);
         let out = format!("{}\\Prismcap_replay_{}.mp4", out_dir, timestamp_name());
+        let paths: Vec<String> = paths.into_iter().filter(|p| std::fs::metadata(p).map(|m| m.len() > 1000).unwrap_or(false)).collect();
+        logln!("replay: joining {} segments into {out}", paths.len());
+        if paths.is_empty() {
+            c.toast("Replay failed: nothing recorded yet, wait a few seconds after turning it on");
+            return;
+        }
         match unsafe { remux(&paths, &out) } {
             Ok(()) => {
                 logln!("replay saved: {out}");
@@ -179,8 +185,10 @@ pub fn save(c: Arc<Core>, out_dir: String, beep: bool) {
                 }
             }
             Err(e) => {
-                logln!("replay remux failed: {}", err_text(e));
-                c.toast("Replay failed");
+                let msg = err_text(e);
+                logln!("replay remux failed: {msg}");
+                let _ = std::fs::remove_file(&out);
+                c.toast(&format!("Replay failed: {msg}"));
             }
         }
     });
@@ -197,10 +205,20 @@ pub unsafe fn remux(paths: &[String], out: &str) -> R<()> {
     for p in paths {
         let wp = wide(p);
         let reader = MFCreateSourceReaderFromURL(pcw(&wp), None::<&IMFAttributes>)?;
-        let vs = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
-        let aud = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
+        let (mut vs, mut aud) = (u32::MAX, u32::MAX);
+        for i in 0..8u32 {
+            let Ok(t) = reader.GetNativeMediaType(i, 0) else { break };
+            match t.GetMajorType() {
+                Ok(m) if m == MFMediaType_Video && vs == u32::MAX => vs = i,
+                Ok(m) if m == MFMediaType_Audio && aud == u32::MAX => aud = i,
+                _ => {}
+            }
+        }
+        if vs == u32::MAX {
+            return Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL));
+        }
         let vt = reader.GetNativeMediaType(vs, 0)?;
-        let at = reader.GetNativeMediaType(aud, 0).ok();
+        let at = if aud == u32::MAX { None } else { reader.GetNativeMediaType(aud, 0).ok() };
         if writer.is_none() {
             let mut attrs: Option<IMFAttributes> = None;
             MFCreateAttributes(&mut attrs, 2)?;
@@ -235,7 +253,7 @@ pub unsafe fn remux(paths: &[String], out: &str) -> R<()> {
             let Some(s) = sample else { continue };
             let dur = s.GetSampleDuration().unwrap_or(0);
             let _ = s.SetSampleTime(ts + offset);
-            if actual == vs || actual == 0 {
+            if actual == vs {
                 seg_end = seg_end.max(ts + dur);
                 wr.WriteSample(vi, &s)?;
             } else if let Some(i) = ai {

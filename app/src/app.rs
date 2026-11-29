@@ -33,6 +33,8 @@ pub struct App {
     pub show_key: bool,
     pub update: Option<(String, String)>,
     update_rx: Option<Receiver<Option<(String, String)>>>,
+    dl_rx: Option<Receiver<Result<String, String>>>,
+    pub dl_ready: Option<String>,
     pub lib: crate::library::Library,
     pub confirm_delete: Option<String>,
     pub free_space: Option<u64>,
@@ -45,6 +47,16 @@ impl App {
         let st = Settings::load();
         let pal = theme::pal(st.light, st.accent);
         theme::apply(&cc.egui_ctx, &pal);
+        if st.auto_update {
+            if let Some((tag, path)) = eng::pending_update() {
+                if newer(&tag, VERSION) && eng::apply_update(&path).is_ok() {
+                    std::process::exit(0);
+                }
+            }
+        }
+        if eng::pending_update().map_or(true, |(t, _)| !newer(&t, VERSION)) {
+            eng::clean_updates();
+        }
         let eng = Engine::new();
         let (tx, rx) = channel();
         if st.check_updates {
@@ -77,6 +89,8 @@ impl App {
             show_key: false,
             update: None,
             update_rx: Some(rx),
+            dl_rx: None,
+            dl_ready: None,
             lib: crate::library::Library::default(),
             confirm_delete: None,
             free_space: None,
@@ -289,8 +303,25 @@ impl App {
                 self.update_rx = None;
                 if let Some((tag, page)) = r {
                     if crate::app::newer(&tag, VERSION) {
+                        if self.st.auto_update {
+                            let (dtx, drx) = channel();
+                            self.dl_rx = Some(drx);
+                            let t = tag.clone();
+                            std::thread::spawn(move || {
+                                let _ = dtx.send(eng::download_update(&t));
+                            });
+                        }
                         self.update = Some((tag, page));
                     }
+                }
+            }
+        }
+        if let Some(rx) = &self.dl_rx {
+            if let Ok(r) = rx.try_recv() {
+                self.dl_rx = None;
+                match r {
+                    Ok(p) => self.dl_ready = Some(p),
+                    Err(e) => eprintln!("update download: {e}"),
                 }
             }
         }
@@ -474,7 +505,20 @@ impl App {
                     }
                 }
                 if let Some((tag, page)) = self.update.clone() {
-                    if theme::button(ui, &p, &format!("Update {tag} available"), Kind::Soft, None).clicked() {
+                    if let Some(path) = self.dl_ready.clone() {
+                        if theme::button(ui, &p, &format!("Restart to update to {tag}"), Kind::Primary, None).clicked() {
+                            match eng::apply_update(&path) {
+                                Ok(()) => std::process::exit(0),
+                                Err(e) => {
+                                    self.dl_ready = None;
+                                    self.toast(&format!("Update failed: {e}"));
+                                    eng::open_path(&page, false);
+                                }
+                            }
+                        }
+                    } else if self.dl_rx.is_some() {
+                        theme::button(ui, &p, &format!("Downloading {tag}…"), Kind::Soft, None);
+                    } else if theme::button(ui, &p, &format!("Update {tag} available"), Kind::Soft, None).clicked() {
                         eng::open_path(&page, false);
                     }
                 }

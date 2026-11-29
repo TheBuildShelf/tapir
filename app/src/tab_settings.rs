@@ -157,6 +157,11 @@ impl App {
             theme::row(ui, &p, "Check for updates", |ui| {
                 theme::toggle(ui, &p, &mut self.st.check_updates);
             });
+            if self.st.check_updates {
+                theme::row(ui, &p, "Download updates automatically", |ui| {
+                    theme::toggle(ui, &p, &mut self.st.auto_update);
+                });
+            }
             ui.horizontal(|ui| {
                 if theme::button(ui, &p, "Open log folder", Kind::Soft, None).clicked() {
                     eng::open_path(&eng::log_dir(), false);
