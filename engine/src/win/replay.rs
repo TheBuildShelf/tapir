@@ -15,6 +15,7 @@ const SEG_SECS: u64 = 5;
 static SEG_ID: AtomicU32 = AtomicU32::new(0);
 
 pub struct ReplayBuf {
+    dir: String,
     pub cur: Option<Arc<Recorder>>,
     cur_started: Instant,
     next: Arc<Mutex<Option<Recorder>>>,
@@ -22,21 +23,28 @@ pub struct ReplayBuf {
     done: VecDeque<String>,
 }
 
-fn dir() -> String {
-    std::env::temp_dir().join("prismcap_replay").to_string_lossy().to_string()
+static SESSION: AtomicU32 = AtomicU32::new(0);
+
+fn root() -> std::path::PathBuf {
+    std::env::temp_dir().join("prismcap_replay")
 }
 
-fn seg_path() -> String {
-    std::path::Path::new(&dir()).join(format!("seg_{}.mp4", SEG_ID.fetch_add(1, Ordering::SeqCst))).to_string_lossy().to_string()
+/// A fresh folder for each time the buffer is switched on, so cleaning up an old one can never delete a new one's files.
+fn new_dir() -> String {
+    root().join(format!("s{}_{}", std::process::id(), SESSION.fetch_add(1, Ordering::SeqCst))).to_string_lossy().to_string()
+}
+
+fn seg_path(dir: &str) -> String {
+    std::path::Path::new(dir).join(format!("seg_{}.mp4", SEG_ID.fetch_add(1, Ordering::SeqCst))).to_string_lossy().to_string()
 }
 
 fn keep_segments(secs: u32) -> usize {
     (secs as u64).div_ceil(SEG_SECS) as usize + 2
 }
 
-fn params(s: &Session, mbps: u32) -> RecParams {
+fn params(s: &Session, mbps: u32, dir: &str) -> RecParams {
     RecParams {
-        path: seg_path(),
+        path: seg_path(dir),
         w: s.w,
         h: s.h,
         fps: s.fps,
@@ -55,12 +63,16 @@ pub fn start(c: &Arc<Core>, secs: u32, mbps: u32) -> Result<(), String> {
     if c.replay.lock().unwrap().is_some() {
         return Ok(());
     }
-    let d = dir();
-    let _ = std::fs::remove_dir_all(&d);
+    static CLEAN: std::sync::Once = std::sync::Once::new();
+    CLEAN.call_once(|| {
+        let _ = std::fs::remove_dir_all(root());
+    });
+    let d = new_dir();
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     *c.replay_cfg.lock().unwrap() = (secs, mbps);
-    let rec = unsafe { Recorder::start(&params(&s, mbps)) }.map_err(|e| err_text(e))?;
+    let rec = unsafe { Recorder::start(&params(&s, mbps, &d)) }.map_err(|e| err_text(e))?;
     *c.replay.lock().unwrap() = Some(ReplayBuf {
+        dir: d,
         cur: Some(Arc::new(rec)),
         cur_started: Instant::now(),
         next: Arc::new(Mutex::new(None)),
@@ -74,13 +86,14 @@ pub fn start(c: &Arc<Core>, secs: u32, mbps: u32) -> Result<(), String> {
 pub fn stop(c: &Arc<Core>) {
     let rb = c.replay.lock().unwrap().take();
     if let Some(mut rb) = rb {
-        if let Some(cur) = rb.cur.take() {
-            let h = finalize_when_free(cur);
-            std::thread::spawn(move || {
+        let d = rb.dir.clone();
+        let h = rb.cur.take().map(finalize_when_free);
+        std::thread::spawn(move || {
+            if let Some(h) = h {
                 let _ = h.join();
-                let _ = std::fs::remove_dir_all(dir());
-            });
-        }
+            }
+            let _ = std::fs::remove_dir_all(d);
+        });
     }
 }
 
@@ -109,7 +122,7 @@ pub fn tick(c: &Arc<Core>, sess: &Arc<Session>) {
     if el >= Duration::from_millis(SEG_SECS * 1000 - 1500) && !rb.preparing.load(Ordering::SeqCst) && rb.next.lock().unwrap().is_none() {
         rb.preparing.store(true, Ordering::SeqCst);
         let (next, preparing) = (rb.next.clone(), rb.preparing.clone());
-        let p = params(sess, mbps);
+        let p = params(sess, mbps, &rb.dir);
         std::thread::spawn(move || {
             unsafe {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -142,13 +155,16 @@ pub fn save(c: Arc<Core>, out_dir: String, beep: bool) {
         c.toast("Saving replay…");
         let (secs, mbps) = *c.replay_cfg.lock().unwrap();
         // close the current segment now so the newest moments are included
-        let prepared = {
+        let (prepared, dir) = {
             let g = c.replay.lock().unwrap();
-            g.as_ref().and_then(|rb| rb.next.lock().unwrap().take())
+            match g.as_ref() {
+                Some(rb) => (rb.next.lock().unwrap().take(), rb.dir.clone()),
+                None => return,
+            }
         };
         let new = match prepared {
             Some(r) => r,
-            None => match unsafe { Recorder::start(&params(&sess, mbps)) } {
+            None => match unsafe { Recorder::start(&params(&sess, mbps, &dir)) } {
                 Ok(r) => r,
                 Err(e) => {
                     c.toast("Replay failed");
@@ -194,31 +210,28 @@ pub fn save(c: Arc<Core>, out_dir: String, beep: bool) {
     });
 }
 
-/// Read every sample of one stream of an opened segment, handing each to `f` (stream-relative time, duration). Stops at
-/// the end of the stream, on a read error, or after a generous sample limit. Returns the stream's end time.
-unsafe fn pump(reader: &IMFSourceReader, stream: u32, mut f: impl FnMut(&IMFSample, i64) -> R<()>) -> R<(i64, u32)> {
-    let (mut end, mut n) = (0i64, 0u32);
-    for _ in 0..200_000 {
+/// Next sample of a stream as (sample, start time, duration); None at the end of the stream or on a read error.
+unsafe fn read_next(reader: &IMFSourceReader, stream: u32) -> Option<(IMFSample, i64, i64)> {
+    for _ in 0..1000 {
         let mut flags = 0u32;
         let mut ts = 0i64;
         let mut sample: Option<IMFSample> = None;
         if reader.ReadSample(stream, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut sample)).is_err() {
-            break;
+            return None;
         }
         if flags & (MF_SOURCE_READERF_ENDOFSTREAM.0 as u32) != 0 {
-            break;
+            return None;
         }
         if let Some(s) = sample {
             let dur = s.GetSampleDuration().unwrap_or(0);
-            f(&s, ts)?;
-            end = end.max(ts + dur);
-            n += 1;
+            return Some((s, ts, dur));
         }
     }
-    Ok((end, n))
+    None
 }
 
-/// Join finished MP4 segments into one file without re-encoding. Each segment is read one stream at a time.
+/// Join finished MP4 segments into one file without re-encoding. Video and audio are written in time order, because the
+/// MP4 writer stalls when one stream runs far ahead of the other.
 pub unsafe fn remux(paths: &[String], out: &str) -> R<()> {
     if paths.is_empty() {
         return Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL));
@@ -228,10 +241,13 @@ pub unsafe fn remux(paths: &[String], out: &str) -> R<()> {
     let (mut voff, mut aoff) = (0i64, 0i64);
     for (k, p) in paths.iter().enumerate() {
         let wp = wide(p);
-        let reader = MFCreateSourceReaderFromURL(pcw(&wp), None::<&IMFAttributes>).map_err(|e| {
-            logln!("remux: can't open segment {k}: {}", e.message());
-            e
-        })?;
+        let reader = match MFCreateSourceReaderFromURL(pcw(&wp), None::<&IMFAttributes>) {
+            Ok(r) => r,
+            Err(e) => {
+                logln!("remux: skipping segment {k} ({p}): {}", e.message());
+                continue;
+            }
+        };
         let (mut vs, mut aud) = (u32::MAX, u32::MAX);
         let (mut vt, mut at) = (None::<IMFMediaType>, None::<IMFMediaType>);
         for i in 0..8u32 {
@@ -262,10 +278,7 @@ pub unsafe fn remux(paths: &[String], out: &str) -> R<()> {
                 logln!("remux: can't create output: {}", e.message());
                 e
             })?;
-            vi = wr.AddStream(&vt).map_err(|e| {
-                logln!("remux: add video stream: {}", e.message());
-                e
-            })?;
+            vi = wr.AddStream(&vt)?;
             wr.SetInputMediaType(vi, &vt, None).map_err(|e| {
                 logln!("remux: video input type: {}", e.message());
                 e
@@ -285,30 +298,43 @@ pub unsafe fn remux(paths: &[String], out: &str) -> R<()> {
             writer = Some(wr);
         }
         let wr = writer.as_ref().unwrap();
-        let (vend, vn) = pump(&reader, vs, |s, ts| {
-            s.SetSampleTime(ts + voff)?;
-            wr.WriteSample(vi, s)
-        })
-        .map_err(|e| {
-            logln!("remux: writing video of segment {k}: {}", e.message());
-            e
-        })?;
-        let mut an = 0;
-        let mut aend = 0;
-        if let (Some(ai), true) = (ai, aud != u32::MAX) {
-            (aend, an) = pump(&reader, aud, |s, ts| {
+        let use_audio = ai.is_some() && aud != u32::MAX;
+        let mut v = read_next(&reader, vs);
+        let mut a = if use_audio { read_next(&reader, aud) } else { None };
+        let (mut vend, mut aend, mut vn, mut an) = (0i64, 0i64, 0u32, 0u32);
+        for _ in 0..400_000 {
+            let take_video = match (&v, &a) {
+                (None, None) => break,
+                (Some(_), None) => true,
+                (None, Some(_)) => false,
+                (Some((_, vt_, _)), Some((_, at_, _))) => vt_ + voff <= at_ + aoff,
+            };
+            if take_video {
+                let (s, ts, dur) = v.take().unwrap();
+                s.SetSampleTime(ts + voff)?;
+                wr.WriteSample(vi, &s).map_err(|e| {
+                    logln!("remux: write video: {}", e.message());
+                    e
+                })?;
+                vend = vend.max(ts + dur);
+                vn += 1;
+                v = read_next(&reader, vs);
+            } else {
+                let (s, ts, dur) = a.take().unwrap();
                 s.SetSampleTime(ts + aoff)?;
-                wr.WriteSample(ai, s)
-            })
-            .map_err(|e| {
-                logln!("remux: writing audio of segment {k}: {}", e.message());
-                e
-            })?;
+                wr.WriteSample(ai.unwrap(), &s).map_err(|e| {
+                    logln!("remux: write audio: {}", e.message());
+                    e
+                })?;
+                aend = aend.max(ts + dur);
+                an += 1;
+                a = read_next(&reader, aud);
+            }
         }
         logln!("remux: segment {k}: {vn} video samples, {an} audio samples");
         // every segment starts at zero, so the next one starts where this one's video ended
         voff += vend;
-        aoff += if aend > 0 { aend } else { vend };
+        aoff += if aend > 0 { aend.min(vend + 2_000_000).max(vend.saturating_sub(2_000_000)) } else { vend };
     }
     match writer {
         Some(wr) => wr.Finalize().map_err(|e| {
