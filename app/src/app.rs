@@ -33,6 +33,7 @@ pub struct App {
     pub show_key: bool,
     pub update: Option<(String, String)>,
     update_rx: Option<Receiver<Option<(String, String)>>>,
+    upd_t: Instant,
     dl_rx: Option<Receiver<Result<String, String>>>,
     pub dl_ready: Option<String>,
     pub lib: crate::library::Library,
@@ -89,6 +90,7 @@ impl App {
             show_key: false,
             update: None,
             update_rx: Some(rx),
+            upd_t: Instant::now(),
             dl_rx: None,
             dl_ready: None,
             lib: crate::library::Library::default(),
@@ -297,6 +299,14 @@ impl App {
                     }
                 }
             }
+        }
+        if self.st.check_updates && self.update_rx.is_none() && self.update.is_none() && self.upd_t.elapsed() > Duration::from_secs(600) {
+            self.upd_t = Instant::now();
+            let (tx, rx) = channel();
+            self.update_rx = Some(rx);
+            std::thread::spawn(move || {
+                let _ = tx.send(eng::latest_release().map(|r| (r.tag, r.page)));
+            });
         }
         if let Some(rx) = &self.update_rx {
             if let Ok(r) = rx.try_recv() {
