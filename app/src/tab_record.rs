@@ -1,7 +1,7 @@
 use crate::app::App;
 use crate::theme::{self, Icon, Kind};
 use eframe::egui;
-use prism_engine as eng;
+use tapir_engine as eng;
 
 impl App {
     pub fn tab_record(&mut self, ui: &mut egui::Ui) {

@@ -10,7 +10,7 @@ pub struct Release {
     pub page: String,
 }
 
-const MSG: &str = "Prismcap capture only runs on Windows";
+const MSG: &str = "Tapir capture only runs on Windows";
 
 // Demo mode (PRISM_DEMO=1) fakes a card so the UI can be looked at on a machine without Windows.
 use std::sync::Mutex;
@@ -112,14 +112,14 @@ impl Engine {
             return Err(MSG.into());
         }
         with(|d| d.rec = Some(Instant::now()));
-        Ok("C:\\Videos\\Prismcap\\demo.mp4".into())
+        Ok("C:\\Videos\\Tapir\\demo.mp4".into())
     }
     pub fn stop_record(&self) {
         with(|d| d.rec = None);
     }
     pub fn toggle_pause(&self) {}
     pub fn record_info(&self) -> Option<RecInfo> {
-        with(|d| d.rec).map(|t| RecInfo { path: "C:\\Videos\\Prismcap\\Prismcap_demo.mp4".into(), secs: t.elapsed().as_secs() + 754, paused: false, bytes: 1_234_567_890 })
+        with(|d| d.rec).map(|t| RecInfo { path: "C:\\Videos\\Tapir\\Tapir_demo.mp4".into(), secs: t.elapsed().as_secs() + 754, paused: false, bytes: 1_234_567_890 })
     }
     pub fn screenshot(&self, _dir: &str) -> Result<String, String> {
         Err(MSG.into())

@@ -3,8 +3,8 @@
 use crate::app::App;
 use crate::theme::{self, Icon, Kind};
 use eframe::egui::{self, pos2, vec2, Rect, Rounding, Sense, TextureHandle, TextureOptions};
-use prism_engine as eng;
-use prism_engine::Thumb;
+use tapir_engine as eng;
+use tapir_engine::Thumb;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::SystemTime;

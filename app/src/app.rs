@@ -1,8 +1,8 @@
 use crate::settings::{Hk, Settings};
 use crate::theme::{self, Icon, Kind, Pal};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, Rounding, Sense, Stroke, TextureHandle, TextureOptions};
-use prism_engine as eng;
-use prism_engine::{AudioCfg, Engine, Event, Hotkey, LiveStats, Mode, OpenInfo, OpenReq, RecCfg, RecInfo, StreamCfg, StreamInfo, ZoomCfg};
+use tapir_engine as eng;
+use tapir_engine::{AudioCfg, Engine, Event, Hotkey, LiveStats, Mode, OpenInfo, OpenReq, RecCfg, RecInfo, StreamCfg, StreamInfo, ZoomCfg};
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub struct App {
+    pub logo: TextureHandle,
     pub eng: Engine,
     pub st: Settings,
     pub pal: Pal,
@@ -46,6 +47,10 @@ pub struct App {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> App {
         let st = Settings::load();
+        let logo = {
+            let (rgba, w, h) = crate::logo_rgba();
+            cc.egui_ctx.load_texture("tapir-logo", egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba), TextureOptions::LINEAR)
+        };
         let pal = theme::pal(st.light, st.accent);
         theme::apply(&cc.egui_ctx, &pal);
         if st.auto_update {
@@ -67,6 +72,7 @@ impl App {
             });
         }
         let mut app = App {
+            logo,
             eng,
             last_text: st.serialize(),
             st,
@@ -111,7 +117,7 @@ impl App {
                 let Ok(rd) = std::fs::read_dir(&dir) else { return };
                 for e in rd.flatten() {
                     let name = e.file_name().to_string_lossy().to_string();
-                    if !name.starts_with("Prismcap_") || !(name.ends_with(".mp4") || name.ends_with(".markers")) {
+                    if !(name.starts_with("Tapir_") || name.starts_with("Prismcap_")) || !(name.ends_with(".mp4") || name.ends_with(".markers")) {
                         continue;
                     }
                     if e.metadata().and_then(|m| m.modified()).map(|t| t < limit).unwrap_or(false) {
@@ -523,12 +529,11 @@ impl App {
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         let p = self.pal;
         ui.horizontal_centered(|ui| {
-            // brand mark: a small prism
-            let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
-            let c = r.center();
-            ui.painter().add(egui::Shape::convex_polygon(vec![pos2(c.x, c.y - 12.0), pos2(c.x + 12.0, c.y + 9.0), pos2(c.x - 12.0, c.y + 9.0)], p.accent, Stroke::NONE));
-            ui.painter().add(egui::Shape::convex_polygon(vec![pos2(c.x, c.y - 12.0), pos2(c.x + 12.0, c.y + 9.0), pos2(c.x + 2.0, c.y + 9.0)], p.accent.gamma_multiply(0.6), Stroke::NONE));
-            ui.label(egui::RichText::new("Prismcap").size(17.0).strong()).on_hover_text(format!("v{VERSION}"));
+            // brand mark: the Tapir mascot
+            let (r, _) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::hover());
+            ui.painter().image(self.logo.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new("Tapir").size(17.0).strong()).on_hover_text(format!("v{VERSION}"));
             ui.add_space(18.0);
             self.tab_pill(ui);
             ui.add_space(18.0);
@@ -607,9 +612,16 @@ impl App {
         }
         let p = self.pal;
         let mut done = false;
-        egui::Window::new("Welcome to Prismcap").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        egui::Window::new("Welcome to Tapir").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.set_width(420.0);
-            theme::hint(ui, &p, "Three quick things to know:");
+            ui.horizontal(|ui| {
+                ui.image((self.logo.id(), vec2(64.0, 64.0)));
+                ui.vertical(|ui| {
+                    ui.add_space(8.0);
+                    ui.label(egui::RichText::new("Hi, I'm Tapir.").size(18.0).strong());
+                    theme::hint(ui, &p, "Your capture card recorder. Three quick things to know:");
+                });
+            });
             ui.add_space(6.0);
             ui.label(format!("1.  Your capture card shows up in the bar at the top. Pick it under Settings if it is not connected."));
             ui.label(format!("2.  {} starts / stops recording, {} saves the last moments (Instant Replay), {} drops a highlight marker.", crate::keys::name(&self.st.hk_rec), crate::keys::name(&self.st.hk_replay), crate::keys::name(&self.st.hk_marker)));

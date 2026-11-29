@@ -1,4 +1,4 @@
-# Prismcap
+# Tapir
 
 A fast, clean capture-card recorder and streamer for **every Elgato card**: Game Capture HD60 S / S+ / X / Pro, 4K60 S+ / Pro / X and Cam Link 4K. It uses Windows' own video pipeline (Media Foundation), so there is nothing extra to install, and it works with any other card that shows up as a standard Windows camera too.
 
@@ -19,9 +19,9 @@ Free and open source (MIT). Windows 10/11, 64-bit.
 
 ## Install
 
-Download `Prismcap-Setup.exe` (installer) or `prismcap.exe` (portable) from the [Releases](https://github.com/TheBuildShelf/prismcap/releases) page.
+Download `Tapir-Setup.exe` (installer) or `tapir.exe` (portable) from the [Releases](https://github.com/TheBuildShelf/tapir/releases) page.
 
-Close Elgato's own software (Game Capture HD / 4K Capture Utility) before you start Prismcap: only one app can use the card at a time.
+Close Elgato's own software (Game Capture HD / 4K Capture Utility) before you start Tapir: only one app can use the card at a time.
 
 ## Streaming notes
 
@@ -32,12 +32,12 @@ Close Elgato's own software (Game Capture HD / 4K Capture Utility) before you st
 
 ## Troubleshooting
 
-Logs are in `%APPDATA%\Prismcap\prismcap.log` (Settings > Open log folder). Please attach the log to bug reports; it lists every mode your card offers and recording statistics.
+Logs are in `%APPDATA%\Tapir\tapir.log` (Settings > Open log folder). Please attach the log to bug reports; it lists every mode your card offers and recording statistics.
 
 ## Building
 
 ```
-cargo build --release -p prismcap
+cargo build --release -p tapir
 ```
 
 The workspace has two crates: `engine` (Windows capture, encoding and streaming; compiles to a stub on other systems) and `app` (the egui interface).

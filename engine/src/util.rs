@@ -53,16 +53,26 @@ pub fn free_com<T>(p: *mut T) {
     }
 }
 
+/// Settings folder. Carries over the settings of the app's former name (Prismcap) the first time.
 pub fn app_dir() -> String {
-    let d = std::env::var("APPDATA").map(|a| format!("{a}\\Prismcap")).unwrap_or_else(|_| ".".into());
+    let d = std::env::var("APPDATA").map(|a| format!("{a}\\Tapir")).unwrap_or_else(|_| ".".into());
     let _ = std::fs::create_dir_all(&d);
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        if let Ok(a) = std::env::var("APPDATA") {
+            let (old, new) = (format!("{a}\\Prismcap\\settings.ini"), format!("{d}\\settings.ini"));
+            if !std::path::Path::new(&new).exists() && std::path::Path::new(&old).exists() {
+                let _ = std::fs::copy(&old, &new);
+            }
+        }
+    });
     d
 }
 
 pub fn log_line(s: &str) {
     use std::io::Write;
     static START: std::sync::Once = std::sync::Once::new();
-    let path = format!("{}\\prismcap.log", app_dir());
+    let path = format!("{}\\tapir.log", app_dir());
     START.call_once(|| {
         if std::fs::metadata(&path).map(|m| m.len() > 600_000).unwrap_or(false) {
             let _ = std::fs::remove_file(&path);

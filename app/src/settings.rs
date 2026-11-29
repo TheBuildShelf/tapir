@@ -1,4 +1,4 @@
-//! Settings, stored as a plain `key=value` file in %APPDATA%\Prismcap\settings.ini.
+//! Settings, stored as a plain `key=value` file in %APPDATA%\Tapir\settings.ini.
 
 use std::collections::HashMap;
 
@@ -80,7 +80,7 @@ pub struct Settings {
 
 fn home_sub(sub: &str) -> String {
     let base = std::env::var("USERPROFILE").unwrap_or_else(|_| ".".into());
-    format!("{base}\\{sub}\\Prismcap")
+    format!("{base}\\{sub}\\Tapir")
 }
 
 fn hk(vk: u32) -> Hk {
@@ -153,8 +153,7 @@ impl Default for Settings {
 }
 
 pub fn path() -> String {
-    let d = std::env::var("APPDATA").map(|a| format!("{a}\\Prismcap")).unwrap_or_else(|_| ".".into());
-    let _ = std::fs::create_dir_all(&d);
+    let d = tapir_engine::log_dir();
     format!("{d}\\settings.ini")
 }
 

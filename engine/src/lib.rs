@@ -1,4 +1,4 @@
-//! Prismcap engine: capture-card capture, recording, instant replay and live streaming on Windows (Media Foundation).
+//! Tapir engine: capture-card capture, recording, instant replay and live streaming on Windows (Media Foundation).
 //! On other systems a stub with the same API is compiled so the UI crate can be type-checked anywhere.
 
 pub mod dsp;

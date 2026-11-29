@@ -26,7 +26,7 @@ pub struct ReplayBuf {
 static SESSION: AtomicU32 = AtomicU32::new(0);
 
 fn root() -> std::path::PathBuf {
-    std::env::temp_dir().join("prismcap_replay")
+    std::env::temp_dir().join("tapir_replay")
 }
 
 /// A fresh folder for each time the buffer is switched on, so cleaning up an old one can never delete a new one's files.
@@ -187,7 +187,7 @@ pub fn save(c: Arc<Core>, out_dir: String, beep: bool, want: Option<u32>) {
             let _ = h.join();
         }
         let _ = std::fs::create_dir_all(&out_dir);
-        let out = format!("{}\\Prismcap_replay_{}.mp4", out_dir, timestamp_name());
+        let out = format!("{}\\Tapir_replay_{}.mp4", out_dir, timestamp_name());
         let paths: Vec<String> = paths.into_iter().filter(|p| std::fs::metadata(p).map(|m| m.len() > 1000).unwrap_or(false)).collect();
         logln!("replay: joining {} segments into {out}", paths.len());
         if paths.is_empty() {

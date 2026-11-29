@@ -358,8 +358,8 @@ impl Engine {
             return Err(format!("Can't create {}: {e}", cfg.dir));
         }
         let stamp = timestamp_name();
-        let path = format!("{}\\Prismcap_{}.mp4", cfg.dir, stamp);
-        let mic = (cfg.mic_separate && self.c.mic_on.load(Ordering::Relaxed)).then(|| format!("{}\\Prismcap_{}_mic.mp4", cfg.dir, stamp));
+        let path = format!("{}\\Tapir_{}.mp4", cfg.dir, stamp);
+        let mic = (cfg.mic_separate && self.c.mic_on.load(Ordering::Relaxed)).then(|| format!("{}\\Tapir_{}_mic.mp4", cfg.dir, stamp));
         let p = self.rec_params(cfg, &sess, path.clone(), mic);
         let (c, cfg) = (self.c.clone(), cfg.clone());
         std::thread::spawn(move || {
@@ -418,8 +418,8 @@ impl Engine {
             self.c.rec_preparing.store(true, Ordering::SeqCst);
             let part = self.c.rec_part.load(Ordering::SeqCst) + 1;
             let stamp = timestamp_name();
-            let path = format!("{}\\Prismcap_{}_part{}.mp4", cfg.dir, stamp, part);
-            let mic = (cfg.mic_separate && self.c.mic_on.load(Ordering::Relaxed)).then(|| format!("{}\\Prismcap_{}_part{}_mic.mp4", cfg.dir, stamp, part));
+            let path = format!("{}\\Tapir_{}_part{}.mp4", cfg.dir, stamp, part);
+            let mic = (cfg.mic_separate && self.c.mic_on.load(Ordering::Relaxed)).then(|| format!("{}\\Tapir_{}_part{}_mic.mp4", cfg.dir, stamp, part));
             let p = self.rec_params(&cfg, sess, path, mic);
             let (next, flag) = (self.c.rec_next.clone(), self.c.rec_preparing.clone());
             std::thread::spawn(move || {
@@ -451,7 +451,7 @@ impl Engine {
         let Some(sess) = self.c.sess.lock().unwrap().clone() else { return Err("Connect a capture card first".into()) };
         let Some(f) = sess.latest.lock().unwrap().clone() else { return Err("No picture yet".into()) };
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let path = format!("{}\\Prismcap_{}.png", dir, timestamp_name());
+        let path = format!("{}\\Tapir_{}.png", dir, timestamp_name());
         let p2 = path.clone();
         let c = self.c.clone();
         std::thread::spawn(move || {
@@ -718,7 +718,7 @@ pub fn choose_folder(title: &str) -> Option<String> {
     }
 }
 
-/// Start Prismcap with Windows (current user only).
+/// Start Tapir with Windows (current user only).
 pub fn set_autostart(on: bool) {
     use windows::core::{w, PCWSTR};
     use windows::Win32::System::Registry::*;
@@ -732,11 +732,12 @@ pub fn set_autostart(on: bool) {
             if let Ok(exe) = std::env::current_exe() {
                 let val = wide(&format!("\"{}\"", exe.display()));
                 let bytes = std::slice::from_raw_parts(val.as_ptr() as *const u8, val.len() * 2);
-                let _ = RegSetValueExW(key, w!("Prismcap"), 0, REG_SZ, Some(bytes));
+                let _ = RegSetValueExW(key, w!("Tapir"), 0, REG_SZ, Some(bytes));
             }
         } else {
-            let _ = RegDeleteValueW(key, w!("Prismcap"));
+            let _ = RegDeleteValueW(key, w!("Tapir"));
         }
+        let _ = RegDeleteValueW(key, w!("Prismcap")); // entry of the old name
         let _ = RegCloseKey(key);
     }
 }

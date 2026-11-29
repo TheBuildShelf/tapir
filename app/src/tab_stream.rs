@@ -117,5 +117,5 @@ impl App {
 }
 
 pub fn clipboard() -> Option<String> {
-    prism_engine::clipboard_text()
+    tapir_engine::clipboard_text()
 }

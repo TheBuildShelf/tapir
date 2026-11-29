@@ -14,26 +14,33 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p prism_engine --lib
-      - run: cargo build --release -p prismcap
+      - run: cargo test -p tapir_engine --lib
+      - run: cargo build --release -p tapir
       - name: Build installer
         continue-on-error: true
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
           $v = (Select-String -Path app\Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer\prismcap.iss
-          if (-not (Test-Path dist\Prismcap-Setup.exe)) { throw "installer was not built" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer\tapir.iss
+          if (-not (Test-Path dist\Tapir-Setup.exe)) { throw "installer was not built" }
+      - name: Copy under the old file name (auto-update of v0.3 and older looks for it)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target\release\tapir.exe dist\prismcap.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: prismcap-windows-x64
+          name: tapir-windows-x64
           path: |
-            target/release/prismcap.exe
-            dist/Prismcap-Setup.exe
+            target/release/tapir.exe
+            dist/Tapir-Setup.exe
+            dist/prismcap.exe
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            target/release/prismcap.exe
-            dist/Prismcap-Setup.exe
+            target/release/tapir.exe
+            dist/Tapir-Setup.exe
+            dist/prismcap.exe

@@ -3,7 +3,7 @@ use std::ffi::c_void;
 use windows::core::PCWSTR;
 use windows::Win32::Networking::WinHttp::*;
 
-pub const REPO: &str = "TheBuildShelf/prismcap";
+pub const REPO: &str = "TheBuildShelf/tapir";
 
 pub struct Release {
     pub tag: String,
@@ -16,7 +16,7 @@ fn wz(s: &str) -> Vec<u16> {
 
 fn http_get(host: &str, path: &str, max: usize) -> Option<Vec<u8>> {
     unsafe {
-        let session = WinHttpOpen(windows::core::w!("prismcap"), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, PCWSTR::null(), PCWSTR::null(), 0);
+        let session = WinHttpOpen(windows::core::w!("tapir"), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, PCWSTR::null(), PCWSTR::null(), 0);
         if session.is_null() {
             return None;
         }
@@ -87,15 +87,15 @@ fn update_dir() -> String {
     format!("{}\\update", crate::util::app_dir())
 }
 
-/// Download `prismcap.exe` of release `tag` into the update folder. Returns the path of the downloaded file.
+/// Download `tapir.exe` of release `tag` into the update folder. Returns the path of the downloaded file.
 pub fn download_update(tag: &str) -> Result<String, String> {
-    let body = http_get("github.com", &format!("/{REPO}/releases/download/{tag}/prismcap.exe"), 200 * 1024 * 1024).ok_or("download failed")?;
+    let body = http_get("github.com", &format!("/{REPO}/releases/download/{tag}/tapir.exe"), 200 * 1024 * 1024).ok_or("download failed")?;
     if body.len() < 1_000_000 || &body[..2] != b"MZ" {
         return Err("downloaded file is not a valid program".into());
     }
     let dir = update_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = format!("{dir}\\prismcap_{tag}.exe");
+    let path = format!("{dir}\\tapir_{tag}.exe");
     let tmp = format!("{path}.part");
     std::fs::write(&tmp, &body).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
@@ -107,7 +107,7 @@ pub fn pending_update() -> Option<(String, String)> {
     let mut best: Option<(String, String)> = None;
     for e in std::fs::read_dir(update_dir()).ok()?.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        if let Some(tag) = name.strip_prefix("prismcap_").and_then(|n| n.strip_suffix(".exe")) {
+        if let Some(tag) = name.strip_prefix("tapir_").and_then(|n| n.strip_suffix(".exe")) {
             best = Some((tag.to_string(), e.path().to_string_lossy().to_string()));
         }
     }

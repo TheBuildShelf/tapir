@@ -2,7 +2,7 @@ use crate::app::App;
 use crate::keys;
 use crate::theme::{self, Kind};
 use eframe::egui;
-use prism_engine as eng;
+use tapir_engine as eng;
 
 impl App {
     pub fn tab_settings(&mut self, ui: &mut egui::Ui) {
@@ -202,17 +202,17 @@ impl App {
                 self.st.auto_delete_days = d;
             });
             if self.st.auto_delete_days > 0 {
-                theme::hint(ui, &p, "Checked when Prismcap starts. Only files named Prismcap_… in your recordings folder are removed, and they are deleted permanently, not sent to the Recycle Bin.");
+                theme::hint(ui, &p, "Checked when Tapir starts. Only files named Tapir_… in your recordings folder are removed, and they are deleted permanently, not sent to the Recycle Bin.");
             }
             ui.horizontal(|ui| {
                 if theme::button(ui, &p, "Open log folder", Kind::Soft, None).clicked() {
                     eng::open_path(&eng::log_dir(), false);
                 }
                 if theme::button(ui, &p, "Project page", Kind::Soft, None).clicked() {
-                    eng::open_path("https://github.com/TheBuildShelf/prismcap", false);
+                    eng::open_path("https://github.com/TheBuildShelf/tapir", false);
                 }
             });
-            theme::hint(ui, &p, &format!("Prismcap {} · free and open source (MIT). If something breaks, attach prismcap.log from the log folder to a bug report.", crate::app::VERSION));
+            theme::hint(ui, &p, &format!("Tapir {} · free and open source (MIT). If something breaks, attach tapir.log from the log folder to a bug report.", crate::app::VERSION));
         });
     }
 }
