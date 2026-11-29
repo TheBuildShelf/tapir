@@ -45,6 +45,7 @@ pub(crate) struct Core {
     pub sess: Mutex<Option<Arc<Session>>>,
     pub acfg: Mutex<AudioCfg>,
     pub zoom: Mutex<ZoomCfg>,
+    pub wm_cfg: Mutex<pixels::WatermarkCfg>,
     pub rec: Mutex<Option<Arc<Recorder>>>,
     pub rec_cfg: Mutex<Option<RecCfg>>,
     pub rec_next: Arc<Mutex<Option<Recorder>>>,
@@ -102,6 +103,7 @@ impl Engine {
             sess: Mutex::new(None),
             acfg: Mutex::new(AudioCfg::default()),
             zoom: Mutex::new(ZoomCfg::default()),
+            wm_cfg: Mutex::new(pixels::WatermarkCfg::default()),
             rec: Mutex::new(None),
             rec_cfg: Mutex::new(None),
             rec_next: Arc::new(Mutex::new(None)),
@@ -295,6 +297,10 @@ impl Engine {
         let c = self.c.clone();
         let rate = sess.afmt.map(|a| a.rate).unwrap_or(48000);
         std::thread::spawn(move || audio::mic_thread(c, sess, act, rate, gen));
+    }
+
+    pub fn set_watermark(&self, cfg: pixels::WatermarkCfg) {
+        *self.c.wm_cfg.lock().unwrap() = cfg;
     }
 
     pub fn set_zoom(&self, z: ZoomCfg) {
@@ -519,6 +525,12 @@ impl Engine {
     }
 }
 
+/// Whether a key is held down right now (used for push-to-talk).
+pub fn key_down(vk: u32) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+    vk != 0 && unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000 != 0
+}
+
 pub fn free_disk_bytes(dir: &str) -> Option<u64> {
     use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
     let mut d = dir.to_string();
@@ -585,6 +597,8 @@ fn to_nv12(sample: &IMFSample, w: usize, h: usize, yuy2: bool, stride: i32) -> O
 }
 
 fn video_thread(c: Arc<Core>, sess: Arc<Session>, reader: Sendable<IMFSourceReader>, yuy2: bool, stride: i32) {
+    let mut wm_cache: Option<((String, u32, u32), pixels::Watermark)> = None;
+    let mut wm_warned = false;
     unsafe {
         use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -619,6 +633,23 @@ fn video_thread(c: Arc<Core>, sess: Arc<Session>, reader: Sendable<IMFSourceRead
             if z.percent > 100 {
                 if let Some(zd) = pixels::zoom_nv12(&data, w, h, z.percent, z.pan_x, z.pan_y) {
                     data = zd;
+                }
+            }
+            {
+                let cfg = c.wm_cfg.lock().unwrap().clone();
+                if cfg.path.is_empty() {
+                    wm_cache = None;
+                } else {
+                    if wm_cache.as_ref().map(|(k, _)| k != &(cfg.path.clone(), cfg.size_pct, sess.w)).unwrap_or(true) {
+                        wm_cache = pixels::load_watermark(&cfg.path, sess.w as usize, cfg.size_pct).map(|wm| ((cfg.path.clone(), cfg.size_pct, sess.w), wm));
+                        if wm_cache.is_none() && !wm_warned {
+                            wm_warned = true;
+                            logln!("watermark: could not load {}", cfg.path);
+                        }
+                    }
+                    if let Some((_, wm)) = &wm_cache {
+                        pixels::blit_watermark(&mut data, sess.w as usize, sess.h as usize, wm, cfg.corner, cfg.opacity);
+                    }
                 }
             }
             let frame = Frame { w: sess.w, h: sess.h, data: Arc::new(data), ts, seq: next_seq() };

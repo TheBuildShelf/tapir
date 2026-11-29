@@ -76,6 +76,7 @@ impl Engine {
         None
     }
     pub fn set_audio(&self, _cfg: &AudioCfg) {}
+    pub fn set_watermark(&self, _cfg: crate::pixels::WatermarkCfg) {}
     pub fn set_zoom(&self, _z: ZoomCfg) {}
     pub fn take_preview(&self) -> Option<PreviewFrame> {
         if !demo() || !with(|d| d.open) {
@@ -194,4 +195,8 @@ pub fn log_dir() -> String {
 }
 pub fn clipboard_text() -> Option<String> {
     None
+}
+
+pub fn key_down(_vk: u32) -> bool {
+    false
 }

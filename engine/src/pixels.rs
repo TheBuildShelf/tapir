@@ -345,3 +345,125 @@ mod tests {
         assert_eq!(p2[w * h], src2[st * 6]);
     }
 }
+
+/// Logo overlay, pre-scaled to the frame it will be drawn on.
+pub struct Watermark {
+    pub w: usize,
+    pub h: usize,
+    pub rgba: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct WatermarkCfg {
+    pub path: String, // empty = off
+    pub corner: u32,  // 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right
+    pub size_pct: u32, // logo width as % of the frame width
+    pub opacity: u32, // 0..100
+}
+
+/// Load a PNG and scale it (box filter) to `size_pct` % of `frame_w`.
+pub fn load_watermark(path: &str, frame_w: usize, size_pct: u32) -> Option<Watermark> {
+    let f = std::fs::File::open(path).ok()?;
+    let mut dec = png::Decoder::new(std::io::BufReader::new(f));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut rd = dec.read_info().ok()?;
+    let mut buf = vec![0; rd.output_buffer_size()];
+    let info = rd.next_frame(&mut buf).ok()?;
+    let (sw, sh) = (info.width as usize, info.height as usize);
+    let ch = match info.color_type {
+        png::ColorType::Rgba => 4,
+        png::ColorType::Rgb => 3,
+        png::ColorType::GrayscaleAlpha => 2,
+        png::ColorType::Grayscale => 1,
+        _ => return None,
+    };
+    if sw == 0 || sh == 0 {
+        return None;
+    }
+    let px = |x: usize, y: usize| -> [u8; 4] {
+        let i = (y * sw + x) * ch;
+        match ch {
+            4 => [buf[i], buf[i + 1], buf[i + 2], buf[i + 3]],
+            3 => [buf[i], buf[i + 1], buf[i + 2], 255],
+            2 => [buf[i], buf[i], buf[i], buf[i + 1]],
+            _ => [buf[i], buf[i], buf[i], 255],
+        }
+    };
+    let tw = ((frame_w * size_pct.clamp(2, 60) as usize / 100) & !1).max(2).min(sw.max(2) * 8);
+    let th = ((tw * sh / sw) & !1).max(2);
+    let mut rgba = vec![0u8; tw * th * 4];
+    for y in 0..th {
+        let (y0, y1) = (y * sh / th, ((y + 1) * sh / th).max(y * sh / th + 1).min(sh));
+        for x in 0..tw {
+            let (x0, x1) = (x * sw / tw, ((x + 1) * sw / tw).max(x * sw / tw + 1).min(sw));
+            let (mut r, mut g, mut b, mut a, mut n) = (0u32, 0u32, 0u32, 0u32, 0u32);
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let p = px(xx, yy);
+                    r += p[0] as u32 * p[3] as u32;
+                    g += p[1] as u32 * p[3] as u32;
+                    b += p[2] as u32 * p[3] as u32;
+                    a += p[3] as u32;
+                    n += 1;
+                }
+            }
+            let o = (y * tw + x) * 4;
+            if a > 0 {
+                rgba[o] = (r / a) as u8;
+                rgba[o + 1] = (g / a) as u8;
+                rgba[o + 2] = (b / a) as u8;
+            }
+            rgba[o + 3] = (a / n.max(1)) as u8;
+        }
+    }
+    Some(Watermark { w: tw, h: th, rgba })
+}
+
+/// Blend the logo into an NV12 frame.
+pub fn blit_watermark(dst: &mut [u8], w: usize, h: usize, wm: &Watermark, corner: u32, opacity: u32) {
+    if dst.len() < nv12_len(w, h) || wm.w >= w || wm.h >= h {
+        return;
+    }
+    let m = (w / 40).max(8) & !1;
+    let x0 = if corner % 2 == 0 { m } else { w - wm.w - m } & !1;
+    let y0 = if corner < 2 { m } else { h - wm.h - m } & !1;
+    let op = opacity.min(100) as i32;
+    for y in 0..wm.h {
+        for x in 0..wm.w {
+            let p = &wm.rgba[(y * wm.w + x) * 4..][..4];
+            let a = p[3] as i32 * op / 100;
+            if a == 0 {
+                continue;
+            }
+            let (r, g, b) = (p[0] as i32, p[1] as i32, p[2] as i32);
+            let yy = ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16;
+            let di = (y0 + y) * w + x0 + x;
+            dst[di] = ((dst[di] as i32 * (255 - a) + yy * a) / 255) as u8;
+            if x % 2 == 0 && y % 2 == 0 {
+                let u = ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128;
+                let v = ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128;
+                let ci = w * h + ((y0 + y) / 2) * w + (x0 + x);
+                dst[ci] = ((dst[ci] as i32 * (255 - a) + u * a) / 255) as u8;
+                dst[ci + 1] = ((dst[ci + 1] as i32 * (255 - a) + v * a) / 255) as u8;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod wm_tests {
+    use super::*;
+    #[test]
+    fn watermark_blends_white_logo() {
+        let (w, h) = (320usize, 180usize);
+        let mut f = vec![16u8; nv12_len(w, h)];
+        for c in f[w * h..].iter_mut() {
+            *c = 128;
+        }
+        let wm = Watermark { w: 32, h: 16, rgba: vec![255; 32 * 16 * 4] };
+        blit_watermark(&mut f, w, h, &wm, 3, 100);
+        let (x, y) = (w - 32 - 8 + 4, h - 16 - 8 + 4);
+        assert!(f[y * w + x] > 200);
+        assert_eq!(f[0], 16);
+    }
+}

@@ -142,7 +142,9 @@ impl App {
             game_gain: self.st.game_gain,
             mic_name: self.st.mic_name.clone(),
             mic_gain: self.st.mic_gain,
-            mic_muted: self.st.mic_muted,
+            mic_muted: self.st.mic_muted || (self.st.ptt && !eng::key_down(self.st.hk_ptt.vk)),
+            mic_gate: self.st.mic_gate,
+            mic_comp: self.st.mic_comp,
         }
     }
 
@@ -175,6 +177,7 @@ impl App {
         self.pal = theme::pal(self.st.light, self.st.accent);
         theme::apply(ctx, &self.pal);
         self.eng.set_audio(&self.audio_cfg());
+        self.eng.set_watermark(eng::pixels::WatermarkCfg { path: self.st.wm_path.clone(), corner: self.st.wm_corner as u32, size_pct: self.st.wm_size, opacity: self.st.wm_opacity });
         self.eng.set_zoom(ZoomCfg { percent: self.st.zoom, pan_x: self.st.pan_x, pan_y: self.st.pan_y });
         let hk = |h: Hotkey, k: Hk| (h, k.vk, k.mods);
         self.eng.set_hotkeys(&[
@@ -319,6 +322,10 @@ impl App {
     // ---------- per-frame bookkeeping ----------
 
     fn tick(&mut self, ctx: &egui::Context) {
+        if self.st.ptt {
+            self.eng.set_audio(&self.audio_cfg());
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
         if let Some(rx) = &self.connecting {
             if let Ok((r, modes)) = rx.try_recv() {
                 self.connecting = None;
@@ -445,7 +452,7 @@ impl eframe::App for App {
 
         egui::SidePanel::right("panel")
             .resizable(false)
-            .exact_width(390.0)
+            .exact_width(440.0)
             .frame(egui::Frame::none().fill(p.bg).inner_margin(egui::Margin::same(14.0)))
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -495,7 +502,8 @@ impl eframe::App for App {
                     4 => self.st.hk_mic = h,
                     5 => self.st.hk_replay10 = h,
                     6 => self.st.hk_replay60 = h,
-                    _ => self.st.hk_marker = h,
+                    7 => self.st.hk_marker = h,
+                    _ => self.st.hk_ptt = h,
                 }
                 self.capture_hk = None;
             }

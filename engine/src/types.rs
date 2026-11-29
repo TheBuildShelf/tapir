@@ -36,11 +36,13 @@ pub struct AudioCfg {
     pub mic_name: String,
     pub mic_gain: u32,
     pub mic_muted: bool,
+    pub mic_gate: u32, // 0 = off
+    pub mic_comp: bool,
 }
 
 impl Default for AudioCfg {
     fn default() -> Self {
-        AudioCfg { volume: 70, muted: false, game_gain: 100, mic_name: String::new(), mic_gain: 100, mic_muted: false }
+        AudioCfg { volume: 70, muted: false, game_gain: 100, mic_name: String::new(), mic_gain: 100, mic_muted: false, mic_gate: 0, mic_comp: false }
     }
 }
 

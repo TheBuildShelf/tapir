@@ -209,6 +209,7 @@ pub fn mic_thread(c: Arc<Core>, sess: Arc<Session>, act: Sendable<IMFActivate>, 
         logln!("microphone opened ({:?})", mf);
         let a = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
         let mut st: Vec<i16> = Vec::new();
+        let mut fx = crate::dsp::MicFx::default();
         while sess.run.load(Ordering::Relaxed) && c.mic_gen.load(Ordering::SeqCst) == gen {
             let mut flags = 0u32;
             let mut ts = 0i64;
@@ -224,6 +225,12 @@ pub fn mic_thread(c: Arc<Core>, sess: Arc<Session>, act: Sendable<IMFActivate>, 
             decode_stereo(&bytes, &mf, &mut st);
             if st.is_empty() {
                 continue;
+            }
+            {
+                let cfg = c.acfg.lock().unwrap();
+                let (g, k) = (cfg.mic_gate, cfg.mic_comp);
+                drop(cfg);
+                fx.process(&mut st, mf.rate, g, k);
             }
             let peak = st.iter().map(|&x| (x as i32).abs()).max().unwrap_or(0);
             c.peak_mic.store(peak as u32, Ordering::Relaxed);

@@ -66,6 +66,14 @@ pub struct Settings {
     pub auto_connect: bool,
     pub tab: usize,
     pub auto_delete_days: u32,
+    pub mic_gate: u32,
+    pub wm_path: String,
+    pub wm_corner: usize,
+    pub wm_size: u32,
+    pub wm_opacity: u32,
+    pub mic_comp: bool,
+    pub ptt: bool,
+    pub hk_ptt: Hk,
     pub start_minimized: bool,
     pub welcomed: bool,
 }
@@ -120,6 +128,14 @@ impl Default for Settings {
             check_updates: true,
             auto_update: true,
             auto_delete_days: 0,
+            mic_gate: 0,
+            wm_path: String::new(),
+            wm_corner: 1,
+            wm_size: 12,
+            wm_opacity: 80,
+            mic_comp: false,
+            ptt: false,
+            hk_ptt: hk(0x14), // Caps Lock
             start_minimized: false,
             welcomed: false,
             hk_rec: hk(0x78),    // F9
@@ -211,6 +227,14 @@ impl Settings {
             check_updates: flag(&m, "check_updates", d.check_updates),
             auto_update: flag(&m, "auto_update", d.auto_update),
             auto_delete_days: num(&m, "auto_delete_days", 0).min(3650),
+            mic_gate: num(&m, "mic_gate", 0).min(100),
+            wm_path: get(&m, "wm_path").map(|s| s.trim().to_string()).unwrap_or_default(),
+            wm_corner: (num(&m, "wm_corner", 1) as usize).min(3),
+            wm_size: num(&m, "wm_size", 12).clamp(2, 60),
+            wm_opacity: num(&m, "wm_opacity", 80).min(100),
+            mic_comp: flag(&m, "mic_comp", false),
+            ptt: flag(&m, "ptt", false),
+            hk_ptt: hotkey(&m, "hk_ptt", d.hk_ptt),
             start_minimized: flag(&m, "start_minimized", d.start_minimized),
             welcomed: flag(&m, "welcomed", d.welcomed),
             hk_rec: hotkey(&m, "hk_rec", d.hk_rec),
@@ -250,6 +274,8 @@ impl Settings {
         for i in 0..5 {
             let _ = writeln!(o, "svc_url{i}={}\nsvc_key{i}={}\nsvc_kbps{i}={}", self.svc_url[i], self.svc_key[i], self.svc_kbps[i]);
         }
+        let _ = writeln!(o, "wm_path={}\nwm_corner={}\nwm_size={}\nwm_opacity={}", self.wm_path, self.wm_corner, self.wm_size, self.wm_opacity);
+        let _ = writeln!(o, "mic_gate={}\nmic_comp={}\nptt={}\nhk_ptt={}", self.mic_gate, b(self.mic_comp), b(self.ptt), c(self.hk_ptt));
         let _ = writeln!(o, "auto_delete_days={}\nstart_minimized={}\nwelcomed={}", self.auto_delete_days, b(self.start_minimized), b(self.welcomed));
         let _ = writeln!(o, "light={}\naccent={}\ntopmost={}\nautostart={}\ncheck_updates={}\nauto_update={}\nauto_connect={}\ntab={}", b(self.light), self.accent, b(self.topmost), b(self.autostart), b(self.check_updates), b(self.auto_update), b(self.auto_connect), self.tab);
         let _ = writeln!(o, "hk_rec={}\nhk_shot={}\nhk_replay={}\nhk_pause={}\nhk_mic={}\nhk_replay10={}\nhk_replay60={}\nhk_marker={}", c(self.hk_rec), c(self.hk_shot), c(self.hk_replay), c(self.hk_pause), c(self.hk_mic), c(self.hk_replay10), c(self.hk_replay60), c(self.hk_marker));

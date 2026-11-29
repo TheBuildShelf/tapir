@@ -104,8 +104,39 @@ impl App {
         });
 
         ui.add_space(10.0);
+        theme::card(ui, &p, "Logo watermark", |ui| {
+            theme::hint(ui, &p, "Path to a PNG (transparent works best). Drawn on recordings, replays and streams.");
+            ui.add(egui::TextEdit::singleline(&mut self.st.wm_path).hint_text("C:\\Users\\you\\Pictures\\logo.png").desired_width(ui.available_width()));
+            theme::row(ui, &p, "Corner", |ui| {
+                theme::seg(ui, &p, &mut self.st.wm_corner, &["TL", "TR", "BL", "BR"]);
+            });
+            theme::row(ui, &p, "Size", |ui| {
+                ui.add(egui::Slider::new(&mut self.st.wm_size, 2..=40).suffix(" %"));
+            });
+            theme::row(ui, &p, "Opacity", |ui| {
+                ui.add(egui::Slider::new(&mut self.st.wm_opacity, 5..=100).suffix(" %"));
+            });
+        });
+
+        ui.add_space(10.0);
+        theme::card(ui, &p, "Microphone processing", |ui| {
+            theme::row(ui, &p, "Noise gate", |ui| {
+                let mut g = self.st.mic_gate;
+                ui.add(egui::Slider::new(&mut g, 0..=100).custom_formatter(|v, _| if v < 1.0 { "off".to_string() } else { format!("{v:.0}") }));
+                self.st.mic_gate = g;
+            });
+            theme::row(ui, &p, "Compressor", |ui| {
+                theme::toggle(ui, &p, &mut self.st.mic_comp);
+            });
+            theme::row(ui, &p, "Push-to-talk", |ui| {
+                theme::toggle(ui, &p, &mut self.st.ptt);
+            });
+            theme::hint(ui, &p, "The gate cuts background noise when you are not speaking (raise it until the hiss is gone). The compressor evens out loud and quiet speech. With push-to-talk on, the mic is only heard while the push-to-talk key is held (set the key under Hotkeys).");
+        });
+
+        ui.add_space(10.0);
         theme::card(ui, &p, "Hotkeys (work inside games)", |ui| {
-            let list = [("Start / stop recording", self.st.hk_rec), ("Screenshot", self.st.hk_shot), ("Save instant replay", self.st.hk_replay), ("Pause / resume", self.st.hk_pause), ("Mute / unmute mic", self.st.hk_mic), ("Save last 10 s", self.st.hk_replay10), ("Save last 60 s", self.st.hk_replay60), ("Highlight marker", self.st.hk_marker)];
+            let list = [("Start / stop recording", self.st.hk_rec), ("Screenshot", self.st.hk_shot), ("Save instant replay", self.st.hk_replay), ("Pause / resume", self.st.hk_pause), ("Mute / unmute mic", self.st.hk_mic), ("Save last 10 s", self.st.hk_replay10), ("Save last 60 s", self.st.hk_replay60), ("Highlight marker", self.st.hk_marker), ("Push-to-talk key", self.st.hk_ptt)];
             for (i, (label, hk)) in list.iter().enumerate() {
                 theme::row(ui, &p, label, |ui| {
                     let capturing = self.capture_hk == Some(i);
