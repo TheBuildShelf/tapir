@@ -27,6 +27,8 @@ pub struct TrimState {
     pub export_rx: Option<Receiver<Result<String, String>>>,
     pub status: String,
     pub want_thumbs: bool,
+    pub markers: Vec<f64>,
+    pub pan: f32,
 }
 
 #[derive(Default)]
@@ -231,6 +233,8 @@ impl App {
                 export_rx: None,
                 status: String::new(),
                 want_thumbs: true,
+                markers: std::fs::read_to_string(format!("{}.markers", it.path)).map(|t| t.lines().filter_map(|l| l.trim().parse::<f64>().ok()).collect()).unwrap_or_default(),
+                pan: 0.5,
             });
         }
     }
@@ -275,6 +279,7 @@ impl App {
         }
         let mut open = true;
         let mut export = false;
+        let mut export_v = false;
         let mut want = false;
         egui::Window::new(format!("Trim: {}", crate::app::trim_text(&t.name, 40))).open(&mut open).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.set_width(560.0);
@@ -304,6 +309,24 @@ impl App {
             if r1.drag_stopped() || r2.drag_stopped() || r1.lost_focus() || r2.lost_focus() {
                 want = true;
             }
+            if !t.markers.is_empty() {
+                let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
+                ui.painter().rect_filled(bar.shrink2(vec2(0.0, 5.0)), Rounding::same(2.0), p.surface2);
+                let sx = |s: f64| bar.min.x + (s / dur) as f32 * bar.width();
+                ui.painter().rect_filled(Rect::from_min_max(pos2(sx(t.start), bar.min.y + 4.0), pos2(sx(t.end).max(sx(t.start) + 2.0), bar.max.y - 4.0)), Rounding::same(2.0), p.accent.gamma_multiply(0.45));
+                for m in &t.markers {
+                    ui.painter().rect_filled(Rect::from_center_size(pos2(sx(*m), bar.center().y), vec2(3.0, 14.0)), Rounding::same(1.0), p.accent);
+                }
+                ui.horizontal_wrapped(|ui| {
+                    for (i, m) in t.markers.clone().iter().enumerate() {
+                        if theme::button(ui, &p, &format!("Marker {} · {}", i + 1, eng::fmt_time(*m as u64)), Kind::Soft, None).clicked() {
+                            t.start = (*m - 10.0).max(0.0);
+                            t.end = (*m + 5.0).min(dur);
+                            want = true;
+                        }
+                    }
+                });
+            }
             theme::hint(ui, &p, &format!("New clip: {}. Trimming copies the video without re-encoding, so it is instant and lossless. It starts at the nearest keyframe.", eng::fmt_time((t.end - t.start).max(0.0) as u64)));
             ui.horizontal(|ui| {
                 let busy = t.export_rx.is_some();
@@ -312,9 +335,19 @@ impl App {
                         export = true;
                     }
                 });
+                ui.add_enabled_ui(!busy, |ui| {
+                    if theme::button(ui, &p, "Vertical 9:16 copy", Kind::Soft, None).on_hover_text("Re-encodes a full-height portrait window for Shorts / TikTok / Reels").clicked() {
+                        export_v = true;
+                    }
+                });
                 if !t.status.is_empty() {
                     theme::hint(ui, &p, &crate::app::trim_text(&t.status, 60));
                 }
+            });
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Vertical crop position").size(12.0).color(p.dim));
+                ui.add(egui::Slider::new(&mut t.pan, 0.0..=1.0).show_value(false));
+                ui.label(egui::RichText::new(if t.pan < 0.33 { "left" } else if t.pan > 0.66 { "right" } else { "center" }).size(12.0).color(p.dim));
             });
         });
         let t = self.lib.trim.as_mut().unwrap();
@@ -330,6 +363,18 @@ impl App {
             t.status = "Saving…".into();
             std::thread::spawn(move || {
                 let r = eng::trim(&src, s, e, &out).map(|_| out.clone());
+                let _ = tx.send(r);
+            });
+        }
+        if export_v {
+            let stem = t.path.trim_end_matches(".mp4").to_string();
+            let out = format!("{stem}_vertical.mp4");
+            let (src, s, e, pan) = (t.path.clone(), t.start, t.end, t.pan);
+            let (tx, rx) = channel();
+            t.export_rx = Some(rx);
+            t.status = "Rendering vertical clip…".into();
+            std::thread::spawn(move || {
+                let r = eng::export_vertical(&src, s, e, pan, &out).map(|_| out.clone());
                 let _ = tx.send(r);
             });
         }

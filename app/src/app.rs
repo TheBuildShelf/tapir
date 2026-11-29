@@ -101,6 +101,25 @@ impl App {
         };
         app.refresh_devices();
         app.apply_all(&cc.egui_ctx);
+        if app.st.start_minimized {
+            cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        }
+        if app.st.auto_delete_days > 0 {
+            let (dir, days) = (app.st.out_dir.clone(), app.st.auto_delete_days as u64);
+            std::thread::spawn(move || {
+                let Some(limit) = std::time::SystemTime::now().checked_sub(Duration::from_secs(days * 86400)) else { return };
+                let Ok(rd) = std::fs::read_dir(&dir) else { return };
+                for e in rd.flatten() {
+                    let name = e.file_name().to_string_lossy().to_string();
+                    if !name.starts_with("Prismcap_") || !(name.ends_with(".mp4") || name.ends_with(".markers")) {
+                        continue;
+                    }
+                    if e.metadata().and_then(|m| m.modified()).map(|t| t < limit).unwrap_or(false) {
+                        let _ = std::fs::remove_file(e.path());
+                    }
+                }
+            });
+        }
         if app.st.auto_connect {
             app.connect();
         }
@@ -164,6 +183,9 @@ impl App {
             hk(Hotkey::Replay, self.st.hk_replay),
             hk(Hotkey::Pause, self.st.hk_pause),
             hk(Hotkey::MicMute, self.st.hk_mic),
+            hk(Hotkey::Replay10, self.st.hk_replay10),
+            hk(Hotkey::Replay60, self.st.hk_replay60),
+            hk(Hotkey::Marker, self.st.hk_marker),
         ]);
         ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(if self.st.topmost { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal }));
     }
@@ -227,12 +249,25 @@ impl App {
         }
     }
 
-    pub fn save_replay(&mut self) {
+    /// Drops a highlight marker at the current recording time, stored next to the video as `<file>.markers` (seconds, one per line).
+    pub fn add_marker(&mut self) {
+        let Some(r) = self.eng.record_info() else {
+            self.toast("Start recording to add highlight markers");
+            return;
+        };
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(format!("{}.markers", r.path)) {
+            let _ = writeln!(f, "{}", r.secs);
+            self.toast(&format!("Marker at {}", eng::fmt_time(r.secs)));
+        }
+    }
+
+    pub fn save_replay(&mut self, secs: Option<u32>) {
         if !self.stats.replay_on {
             self.toast("Turn on the replay buffer first (Record tab)");
             return;
         }
-        self.eng.replay_save(&self.st.out_dir, self.st.clip_beep);
+        self.eng.replay_save(&self.st.out_dir, self.st.clip_beep, secs);
     }
 
     pub fn toggle_stream(&mut self) {
@@ -271,7 +306,10 @@ impl App {
             Event::Hotkey(h) => match h {
                 Hotkey::Record => self.toggle_record(),
                 Hotkey::Screenshot => self.screenshot(),
-                Hotkey::Replay => self.save_replay(),
+                Hotkey::Replay => self.save_replay(None),
+                Hotkey::Replay10 => self.save_replay(Some(10)),
+                Hotkey::Replay60 => self.save_replay(Some(60)),
+                Hotkey::Marker => self.add_marker(),
                 Hotkey::Pause => self.eng.toggle_pause(),
                 Hotkey::MicMute => self.st.mic_muted = !self.st.mic_muted,
             },
@@ -401,6 +439,7 @@ impl eframe::App for App {
         self.tick(ctx);
         let p = self.pal;
 
+        self.welcome(ctx);
         egui::TopBottomPanel::top("top").exact_height(52.0).frame(egui::Frame::none().fill(p.surface).inner_margin(egui::Margin::symmetric(16.0, 0.0))).show(ctx, |ui| self.top_bar(ui));
 
 
@@ -453,7 +492,10 @@ impl eframe::App for App {
                     1 => self.st.hk_shot = h,
                     2 => self.st.hk_replay = h,
                     3 => self.st.hk_pause = h,
-                    _ => self.st.hk_mic = h,
+                    4 => self.st.hk_mic = h,
+                    5 => self.st.hk_replay10 = h,
+                    6 => self.st.hk_replay60 = h,
+                    _ => self.st.hk_marker = h,
                 }
                 self.capture_hk = None;
             }
@@ -508,7 +550,7 @@ impl App {
                         .on_hover_text(format!("Save the last {} s ({})", self.st.replay_secs, crate::keys::name(&self.st.hk_replay)));
                     if r.clicked() {
                         if on {
-                            self.save_replay();
+                            self.save_replay(None);
                         } else {
                             self.st.replay_on = true;
                             self.toast("Replay buffer turning on, press again in a few seconds");
@@ -549,6 +591,29 @@ impl App {
                 }
             });
         });
+    }
+
+    fn welcome(&mut self, ctx: &egui::Context) {
+        if self.st.welcomed {
+            return;
+        }
+        let p = self.pal;
+        let mut done = false;
+        egui::Window::new("Welcome to Prismcap").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+            ui.set_width(420.0);
+            theme::hint(ui, &p, "Three quick things to know:");
+            ui.add_space(6.0);
+            ui.label(format!("1.  Your capture card shows up in the bar at the top. Pick it under Settings if it is not connected."));
+            ui.label(format!("2.  {} starts / stops recording, {} saves the last moments (Instant Replay), {} drops a highlight marker.", crate::keys::name(&self.st.hk_rec), crate::keys::name(&self.st.hk_replay), crate::keys::name(&self.st.hk_marker)));
+            ui.label("3.  Recordings land in your Videos folder. The Library tab trims them and makes vertical 9:16 clips.");
+            ui.add_space(10.0);
+            if theme::button(ui, &p, "Got it", Kind::Primary, None).clicked() {
+                done = true;
+            }
+        });
+        if done {
+            self.st.welcomed = true;
+        }
     }
 
     fn tab_pill(&mut self, ui: &mut egui::Ui) {

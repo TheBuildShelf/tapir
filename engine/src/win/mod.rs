@@ -12,7 +12,7 @@ mod rtmp;
 mod stream;
 mod update;
 
-pub use library::{duration_secs, thumbnail, thumbnail_at, trim};
+pub use library::{duration_secs, export_vertical, thumbnail, thumbnail_at, trim};
 pub use update::{apply_update, clean_updates, download_update, latest_release, pending_update, Release};
 
 use crate::pixels::{self, Frame};
@@ -489,8 +489,9 @@ impl Engine {
     pub fn replay_stop(&self) {
         replay::stop(&self.c);
     }
-    pub fn replay_save(&self, dir: &str, beep: bool) {
-        replay::save(self.c.clone(), dir.to_string(), beep);
+    /// `secs`: clip length in seconds, or None for the configured buffer length.
+    pub fn replay_save(&self, dir: &str, beep: bool, secs: Option<u32>) {
+        replay::save(self.c.clone(), dir.to_string(), beep, secs);
     }
 
     // ---------- streaming ----------

@@ -117,6 +117,9 @@ pub enum Hotkey {
     Replay,
     Pause,
     MicMute,
+    Replay10,
+    Replay60,
+    Marker,
 }
 
 pub struct PreviewFrame {

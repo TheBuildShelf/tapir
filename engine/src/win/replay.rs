@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::*;
 
-const SEG_SECS: u64 = 5;
+const SEG_SECS: u64 = 2;
 static SEG_ID: AtomicU32 = AtomicU32::new(0);
 
 pub struct ReplayBuf {
@@ -39,7 +39,7 @@ fn seg_path(dir: &str) -> String {
 }
 
 fn keep_segments(secs: u32) -> usize {
-    (secs as u64).div_ceil(SEG_SECS) as usize + 2
+    (secs.max(60) as u64).div_ceil(SEG_SECS) as usize + 2
 }
 
 fn params(s: &Session, mbps: u32, dir: &str) -> RecParams {
@@ -142,7 +142,7 @@ pub fn tick(c: &Arc<Core>, sess: &Arc<Session>) {
 }
 
 /// Save the last N seconds on a worker thread.
-pub fn save(c: Arc<Core>, out_dir: String, beep: bool) {
+pub fn save(c: Arc<Core>, out_dir: String, beep: bool, want: Option<u32>) {
     std::thread::spawn(move || {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -153,7 +153,8 @@ pub fn save(c: Arc<Core>, out_dir: String, beep: bool) {
             return;
         }
         c.toast("Saving replay…");
-        let (secs, mbps) = *c.replay_cfg.lock().unwrap();
+        let (cfg_secs, mbps) = *c.replay_cfg.lock().unwrap();
+        let secs = want.unwrap_or(cfg_secs);
         // close the current segment now so the newest moments are included
         let (prepared, dir) = {
             let g = c.replay.lock().unwrap();
@@ -176,7 +177,7 @@ pub fn save(c: Arc<Core>, out_dir: String, beep: bool) {
         let (handle, paths) = {
             let mut g = c.replay.lock().unwrap();
             let Some(rb) = g.as_mut() else { return };
-            let h = swap_segment(rb, new, secs);
+            let h = swap_segment(rb, new, cfg_secs);
             // the newest segment is only partly filled, so take one extra to always cover the full length
             let k = (secs as u64).div_ceil(SEG_SECS) as usize + 1;
             let n = rb.done.len();

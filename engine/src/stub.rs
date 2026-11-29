@@ -133,7 +133,7 @@ impl Engine {
     pub fn replay_stop(&self) {
         with(|d| d.replay = false);
     }
-    pub fn replay_save(&self, _dir: &str, _beep: bool) {}
+    pub fn replay_save(&self, _dir: &str, _beep: bool, _secs: Option<u32>) {}
     pub fn stream_start(&self, _cfg: &StreamCfg) -> Result<(), String> {
         if !demo() {
             return Err(MSG.into());
@@ -162,6 +162,10 @@ pub fn duration_secs(_path: &str) -> Option<u64> {
 pub fn thumbnail(_path: &str, _max_w: usize) -> Option<Thumb> {
     None
 }
+pub fn export_vertical(_src: &str, _start_s: f64, _end_s: f64, _pan: f32, _out: &str) -> Result<(), String> {
+    Err("not available in demo mode".into())
+}
+
 pub fn trim(_src: &str, _start_s: f64, _end_s: f64, _out: &str) -> Result<(), String> {
     Err(MSG.into())
 }

@@ -105,7 +105,7 @@ impl App {
 
         ui.add_space(10.0);
         theme::card(ui, &p, "Hotkeys (work inside games)", |ui| {
-            let list = [("Start / stop recording", self.st.hk_rec), ("Screenshot", self.st.hk_shot), ("Save instant replay", self.st.hk_replay), ("Pause / resume", self.st.hk_pause), ("Mute / unmute mic", self.st.hk_mic)];
+            let list = [("Start / stop recording", self.st.hk_rec), ("Screenshot", self.st.hk_shot), ("Save instant replay", self.st.hk_replay), ("Pause / resume", self.st.hk_pause), ("Mute / unmute mic", self.st.hk_mic), ("Save last 10 s", self.st.hk_replay10), ("Save last 60 s", self.st.hk_replay60), ("Highlight marker", self.st.hk_marker)];
             for (i, (label, hk)) in list.iter().enumerate() {
                 theme::row(ui, &p, label, |ui| {
                     let capturing = self.capture_hk == Some(i);
@@ -161,6 +161,17 @@ impl App {
                 theme::row(ui, &p, "Download updates automatically", |ui| {
                     theme::toggle(ui, &p, &mut self.st.auto_update);
                 });
+            }
+            theme::row(ui, &p, "Start minimized", |ui| {
+                theme::toggle(ui, &p, &mut self.st.start_minimized);
+            });
+            theme::row(ui, &p, "Delete recordings older than", |ui| {
+                let mut d = self.st.auto_delete_days;
+                ui.add(egui::DragValue::new(&mut d).range(0..=3650).suffix(" days").custom_formatter(|v, _| if v < 1.0 { "never".to_string() } else { format!("{v:.0} days") }));
+                self.st.auto_delete_days = d;
+            });
+            if self.st.auto_delete_days > 0 {
+                theme::hint(ui, &p, "Checked when Prismcap starts. Only files named Prismcap_… in your recordings folder are removed, and they are deleted permanently, not sent to the Recycle Bin.");
             }
             ui.horizontal(|ui| {
                 if theme::button(ui, &p, "Open log folder", Kind::Soft, None).clicked() {

@@ -60,8 +60,14 @@ pub struct Settings {
     pub hk_replay: Hk,
     pub hk_pause: Hk,
     pub hk_mic: Hk,
+    pub hk_replay10: Hk,
+    pub hk_replay60: Hk,
+    pub hk_marker: Hk,
     pub auto_connect: bool,
     pub tab: usize,
+    pub auto_delete_days: u32,
+    pub start_minimized: bool,
+    pub welcomed: bool,
 }
 
 fn home_sub(sub: &str) -> String {
@@ -113,11 +119,17 @@ impl Default for Settings {
             autostart: false,
             check_updates: true,
             auto_update: true,
+            auto_delete_days: 0,
+            start_minimized: false,
+            welcomed: false,
             hk_rec: hk(0x78),    // F9
             hk_shot: hk(0x79),   // F10
             hk_replay: hk(0x77), // F8
             hk_pause: hk(0x76),  // F7
             hk_mic: hk(0x75),    // F6
+            hk_replay10: Hk { vk: 0x77, mods: 4 }, // Shift+F8
+            hk_replay60: Hk { vk: 0x77, mods: 2 }, // Ctrl+F8
+            hk_marker: hk(0x7A), // F11
             auto_connect: true,
             tab: 0,
         }
@@ -198,11 +210,17 @@ impl Settings {
             autostart: flag(&m, "autostart", d.autostart),
             check_updates: flag(&m, "check_updates", d.check_updates),
             auto_update: flag(&m, "auto_update", d.auto_update),
+            auto_delete_days: num(&m, "auto_delete_days", 0).min(3650),
+            start_minimized: flag(&m, "start_minimized", d.start_minimized),
+            welcomed: flag(&m, "welcomed", d.welcomed),
             hk_rec: hotkey(&m, "hk_rec", d.hk_rec),
             hk_shot: hotkey(&m, "hk_shot", d.hk_shot),
             hk_replay: hotkey(&m, "hk_replay", d.hk_replay),
             hk_pause: hotkey(&m, "hk_pause", d.hk_pause),
             hk_mic: hotkey(&m, "hk_mic", d.hk_mic),
+            hk_replay10: hotkey(&m, "hk_replay10", d.hk_replay10),
+            hk_replay60: hotkey(&m, "hk_replay60", d.hk_replay60),
+            hk_marker: hotkey(&m, "hk_marker", d.hk_marker),
             auto_connect: flag(&m, "auto_connect", d.auto_connect),
             tab: (num(&m, "tab", 0) as usize).min(3),
         };
@@ -232,8 +250,9 @@ impl Settings {
         for i in 0..5 {
             let _ = writeln!(o, "svc_url{i}={}\nsvc_key{i}={}\nsvc_kbps{i}={}", self.svc_url[i], self.svc_key[i], self.svc_kbps[i]);
         }
+        let _ = writeln!(o, "auto_delete_days={}\nstart_minimized={}\nwelcomed={}", self.auto_delete_days, b(self.start_minimized), b(self.welcomed));
         let _ = writeln!(o, "light={}\naccent={}\ntopmost={}\nautostart={}\ncheck_updates={}\nauto_update={}\nauto_connect={}\ntab={}", b(self.light), self.accent, b(self.topmost), b(self.autostart), b(self.check_updates), b(self.auto_update), b(self.auto_connect), self.tab);
-        let _ = writeln!(o, "hk_rec={}\nhk_shot={}\nhk_replay={}\nhk_pause={}\nhk_mic={}", c(self.hk_rec), c(self.hk_shot), c(self.hk_replay), c(self.hk_pause), c(self.hk_mic));
+        let _ = writeln!(o, "hk_rec={}\nhk_shot={}\nhk_replay={}\nhk_pause={}\nhk_mic={}\nhk_replay10={}\nhk_replay60={}\nhk_marker={}", c(self.hk_rec), c(self.hk_shot), c(self.hk_replay), c(self.hk_pause), c(self.hk_mic), c(self.hk_replay10), c(self.hk_replay60), c(self.hk_marker));
         o
     }
 

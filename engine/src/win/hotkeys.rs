@@ -14,7 +14,7 @@ static WANT: Mutex<Vec<(Hotkey, u32, u32)>> = Mutex::new(Vec::new());
 static THREAD: AtomicU32 = AtomicU32::new(0);
 static STARTED: OnceLock<()> = OnceLock::new();
 
-const ORDER: [Hotkey; 5] = [Hotkey::Record, Hotkey::Screenshot, Hotkey::Replay, Hotkey::Pause, Hotkey::MicMute];
+const ORDER: [Hotkey; 8] = [Hotkey::Record, Hotkey::Screenshot, Hotkey::Replay, Hotkey::Pause, Hotkey::MicMute, Hotkey::Replay10, Hotkey::Replay60, Hotkey::Marker];
 
 pub fn set(c: Arc<Core>, keys: &[(Hotkey, u32, u32)]) {
     *WANT.lock().unwrap() = keys.to_vec();

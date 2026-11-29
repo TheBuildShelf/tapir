@@ -56,7 +56,7 @@ impl App {
                     ui.add(egui::Slider::new(&mut self.st.replay_secs, 10..=300).suffix(" s"));
                 });
                 if theme::big_button(ui, &p, "Save the last moments", Kind::Soft, Icon::Replay).clicked() {
-                    self.save_replay();
+                    self.save_replay(None);
                 }
                 theme::hint(ui, &p, &format!("Press {} any time, even in-game. The buffer re-records the last {} seconds all the time.", crate::keys::name(&self.st.hk_replay), self.st.replay_secs));
             } else {
