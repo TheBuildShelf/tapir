@@ -194,76 +194,127 @@ pub fn save(c: Arc<Core>, out_dir: String, beep: bool) {
     });
 }
 
-/// Join finished MP4 segments into one file without re-encoding.
+/// Read every sample of one stream of an opened segment, handing each to `f` (stream-relative time, duration). Stops at
+/// the end of the stream, on a read error, or after a generous sample limit. Returns the stream's end time.
+unsafe fn pump(reader: &IMFSourceReader, stream: u32, mut f: impl FnMut(&IMFSample, i64) -> R<()>) -> R<(i64, u32)> {
+    let (mut end, mut n) = (0i64, 0u32);
+    for _ in 0..200_000 {
+        let mut flags = 0u32;
+        let mut ts = 0i64;
+        let mut sample: Option<IMFSample> = None;
+        if reader.ReadSample(stream, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut sample)).is_err() {
+            break;
+        }
+        if flags & (MF_SOURCE_READERF_ENDOFSTREAM.0 as u32) != 0 {
+            break;
+        }
+        if let Some(s) = sample {
+            let dur = s.GetSampleDuration().unwrap_or(0);
+            f(&s, ts)?;
+            end = end.max(ts + dur);
+            n += 1;
+        }
+    }
+    Ok((end, n))
+}
+
+/// Join finished MP4 segments into one file without re-encoding. Each segment is read one stream at a time.
 pub unsafe fn remux(paths: &[String], out: &str) -> R<()> {
     if paths.is_empty() {
         return Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL));
     }
     let mut writer: Option<IMFSinkWriter> = None;
     let (mut vi, mut ai) = (0u32, None::<u32>);
-    let mut offset = 0i64;
-    for p in paths {
+    let (mut voff, mut aoff) = (0i64, 0i64);
+    for (k, p) in paths.iter().enumerate() {
         let wp = wide(p);
-        let reader = MFCreateSourceReaderFromURL(pcw(&wp), None::<&IMFAttributes>)?;
+        let reader = MFCreateSourceReaderFromURL(pcw(&wp), None::<&IMFAttributes>).map_err(|e| {
+            logln!("remux: can't open segment {k}: {}", e.message());
+            e
+        })?;
         let (mut vs, mut aud) = (u32::MAX, u32::MAX);
+        let (mut vt, mut at) = (None::<IMFMediaType>, None::<IMFMediaType>);
         for i in 0..8u32 {
             let Ok(t) = reader.GetNativeMediaType(i, 0) else { break };
             match t.GetMajorType() {
-                Ok(m) if m == MFMediaType_Video && vs == u32::MAX => vs = i,
-                Ok(m) if m == MFMediaType_Audio && aud == u32::MAX => aud = i,
+                Ok(m) if m == MFMediaType_Video && vt.is_none() => {
+                    vs = i;
+                    vt = Some(t);
+                }
+                Ok(m) if m == MFMediaType_Audio && at.is_none() => {
+                    aud = i;
+                    at = Some(t);
+                }
                 _ => {}
             }
         }
-        if vs == u32::MAX {
-            return Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL));
-        }
-        let vt = reader.GetNativeMediaType(vs, 0)?;
-        let at = if aud == u32::MAX { None } else { reader.GetNativeMediaType(aud, 0).ok() };
+        let Some(vt) = vt else {
+            logln!("remux: segment {k} has no video");
+            continue;
+        };
         if writer.is_none() {
             let mut attrs: Option<IMFAttributes> = None;
             MFCreateAttributes(&mut attrs, 2)?;
             let attrs = attrs.unwrap();
             attrs.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4)?;
             let wo = wide(out);
-            let wr = MFCreateSinkWriterFromURL(pcw(&wo), None, &attrs)?;
-            vi = wr.AddStream(&vt)?;
-            wr.SetInputMediaType(vi, &vt, None)?;
+            let wr = MFCreateSinkWriterFromURL(pcw(&wo), None, &attrs).map_err(|e| {
+                logln!("remux: can't create output: {}", e.message());
+                e
+            })?;
+            vi = wr.AddStream(&vt).map_err(|e| {
+                logln!("remux: add video stream: {}", e.message());
+                e
+            })?;
+            wr.SetInputMediaType(vi, &vt, None).map_err(|e| {
+                logln!("remux: video input type: {}", e.message());
+                e
+            })?;
             if let Some(at) = &at {
                 let i = wr.AddStream(at)?;
-                wr.SetInputMediaType(i, at, None)?;
+                wr.SetInputMediaType(i, at, None).map_err(|e| {
+                    logln!("remux: audio input type: {}", e.message());
+                    e
+                })?;
                 ai = Some(i);
             }
-            wr.BeginWriting()?;
+            wr.BeginWriting().map_err(|e| {
+                logln!("remux: begin writing: {}", e.message());
+                e
+            })?;
             writer = Some(wr);
         }
         let wr = writer.as_ref().unwrap();
-        let expected = 1 + at.is_some() as u32;
-        let mut ended = 0u32;
-        let mut seg_end = 0i64;
-        while ended < expected {
-            let mut actual = 0u32;
-            let mut flags = 0u32;
-            let mut ts = 0i64;
-            let mut sample: Option<IMFSample> = None;
-            reader.ReadSample(MF_SOURCE_READER_ANY_STREAM.0 as u32, 0, Some(&mut actual), Some(&mut flags), Some(&mut ts), Some(&mut sample))?;
-            if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
-                ended += 1;
-                continue;
-            }
-            let Some(s) = sample else { continue };
-            let dur = s.GetSampleDuration().unwrap_or(0);
-            let _ = s.SetSampleTime(ts + offset);
-            if actual == vs {
-                seg_end = seg_end.max(ts + dur);
-                wr.WriteSample(vi, &s)?;
-            } else if let Some(i) = ai {
-                wr.WriteSample(i, &s)?;
-            }
+        let (vend, vn) = pump(&reader, vs, |s, ts| {
+            s.SetSampleTime(ts + voff)?;
+            wr.WriteSample(vi, s)
+        })
+        .map_err(|e| {
+            logln!("remux: writing video of segment {k}: {}", e.message());
+            e
+        })?;
+        let mut an = 0;
+        let mut aend = 0;
+        if let (Some(ai), true) = (ai, aud != u32::MAX) {
+            (aend, an) = pump(&reader, aud, |s, ts| {
+                s.SetSampleTime(ts + aoff)?;
+                wr.WriteSample(ai, s)
+            })
+            .map_err(|e| {
+                logln!("remux: writing audio of segment {k}: {}", e.message());
+                e
+            })?;
         }
-        offset += seg_end;
+        logln!("remux: segment {k}: {vn} video samples, {an} audio samples");
+        // every segment starts at zero, so the next one starts where this one's video ended
+        voff += vend;
+        aoff += if aend > 0 { aend } else { vend };
     }
-    if let Some(wr) = writer {
-        wr.Finalize()?;
+    match writer {
+        Some(wr) => wr.Finalize().map_err(|e| {
+            logln!("remux: finalize: {}", e.message());
+            e
+        }),
+        None => Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL)),
     }
-    Ok(())
 }
