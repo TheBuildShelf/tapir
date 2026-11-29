@@ -177,7 +177,8 @@ pub fn save(c: Arc<Core>, out_dir: String, beep: bool) {
             let mut g = c.replay.lock().unwrap();
             let Some(rb) = g.as_mut() else { return };
             let h = swap_segment(rb, new, secs);
-            let k = (secs as u64).div_ceil(SEG_SECS) as usize;
+            // the newest segment is only partly filled, so take one extra to always cover the full length
+            let k = (secs as u64).div_ceil(SEG_SECS) as usize + 1;
             let n = rb.done.len();
             (h, rb.done.iter().skip(n.saturating_sub(k)).cloned().collect::<Vec<_>>())
         };
