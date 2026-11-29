@@ -2,7 +2,8 @@
 
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Id, Rect, Response, Rounding, Sense, Stroke, Ui};
 
-pub const ACCENTS: [(&str, [u8; 3]); 6] = [
+pub const ACCENTS: [(&str, [u8; 3]); 7] = [
+    ("Teal", [45, 212, 191]),
     ("Violet", [139, 124, 255]),
     ("Cyan", [34, 211, 238]),
     ("Mint", [52, 211, 153]),
@@ -27,16 +28,16 @@ pub struct Pal {
 }
 
 pub fn pal(light: bool, accent: usize) -> Pal {
-    let a = ACCENTS[accent.min(5)].1;
+    let a = ACCENTS[accent.min(6)].1;
     let accent = Color32::from_rgb(a[0], a[1], a[2]);
     if light {
         Pal {
-            bg: Color32::from_rgb(243, 245, 250),
+            bg: Color32::from_rgb(247, 247, 248),
             surface: Color32::from_rgb(255, 255, 255),
-            surface2: Color32::from_rgb(238, 241, 248),
-            border: Color32::from_rgb(221, 226, 238),
-            text: Color32::from_rgb(22, 26, 38),
-            dim: Color32::from_rgb(110, 118, 140),
+            surface2: Color32::from_rgb(238, 238, 240),
+            border: Color32::from_rgb(224, 224, 228),
+            text: Color32::from_rgb(20, 20, 22),
+            dim: Color32::from_rgb(112, 114, 120),
             accent,
             on_accent: Color32::from_rgb(12, 14, 22),
             red: Color32::from_rgb(222, 52, 68),
@@ -45,14 +46,14 @@ pub fn pal(light: bool, accent: usize) -> Pal {
         }
     } else {
         Pal {
-            bg: Color32::from_rgb(10, 12, 18),
-            surface: Color32::from_rgb(17, 20, 29),
-            surface2: Color32::from_rgb(24, 28, 40),
-            border: Color32::from_rgb(38, 44, 62),
-            text: Color32::from_rgb(232, 235, 244),
-            dim: Color32::from_rgb(130, 139, 163),
+            bg: Color32::from_rgb(13, 14, 16),
+            surface: Color32::from_rgb(19, 20, 23),
+            surface2: Color32::from_rgb(28, 30, 34),
+            border: Color32::from_rgb(38, 40, 45),
+            text: Color32::from_rgb(236, 236, 238),
+            dim: Color32::from_rgb(139, 142, 148),
             accent,
-            on_accent: Color32::from_rgb(10, 12, 18),
+            on_accent: Color32::from_rgb(4, 32, 28),
             red: Color32::from_rgb(240, 68, 82),
             green: Color32::from_rgb(52, 211, 153),
             light,
@@ -111,19 +112,19 @@ pub fn fmt_bytes(b: u64) -> String {
 
 /// A rounded section with a small title.
 pub fn card(ui: &mut Ui, p: &Pal, title: &str, add: impl FnOnce(&mut Ui)) {
-    egui::Frame::none()
-        .fill(p.surface)
-        .stroke(Stroke::new(1.0f32, p.border))
-        .rounding(Rounding::same(14.0))
-        .inner_margin(egui::Margin::same(14.0))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            if !title.is_empty() {
-                ui.label(egui::RichText::new(title.to_uppercase()).size(11.0).color(p.dim).strong());
-                ui.add_space(2.0);
-            }
-            add(ui);
-        });
+    ui.add_space(6.0);
+    ui.scope(|ui| {
+        ui.set_width(ui.available_width());
+        if !title.is_empty() {
+            ui.label(egui::RichText::new(title.to_uppercase()).size(11.0).color(p.dim).strong());
+            ui.add_space(2.0);
+        }
+        add(ui);
+    });
+    ui.add_space(6.0);
+    let r = ui.available_rect_before_wrap();
+    ui.painter().hline(r.x_range(), ui.cursor().min.y, Stroke::new(1.0f32, p.border));
+    ui.add_space(6.0);
 }
 
 /// Label on the left, control on the right.

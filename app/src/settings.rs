@@ -193,7 +193,7 @@ impl Settings {
             vertical: num(&m, "vertical", 0).min(2),
             vframe: num(&m, "vframe", 1).min(2),
             light: flag(&m, "light", d.light),
-            accent: (num(&m, "accent", 0) as usize).min(5),
+            accent: (num(&m, "accent", 0) as usize).min(6),
             topmost: flag(&m, "topmost", d.topmost),
             autostart: flag(&m, "autostart", d.autostart),
             check_updates: flag(&m, "check_updates", d.check_updates),

@@ -403,11 +403,10 @@ impl eframe::App for App {
 
         egui::TopBottomPanel::top("top").exact_height(52.0).frame(egui::Frame::none().fill(p.surface).inner_margin(egui::Margin::symmetric(16.0, 0.0))).show(ctx, |ui| self.top_bar(ui));
 
-        egui::SidePanel::left("nav").exact_width(86.0).resizable(false).frame(egui::Frame::none().fill(p.surface).inner_margin(egui::Margin::symmetric(8.0, 12.0))).show(ctx, |ui| self.nav(ui));
 
         egui::SidePanel::right("panel")
             .resizable(false)
-            .exact_width(440.0)
+            .exact_width(390.0)
             .frame(egui::Frame::none().fill(p.bg).inner_margin(egui::Margin::same(14.0)))
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -479,8 +478,10 @@ impl App {
             let c = r.center();
             ui.painter().add(egui::Shape::convex_polygon(vec![pos2(c.x, c.y - 12.0), pos2(c.x + 12.0, c.y + 9.0), pos2(c.x - 12.0, c.y + 9.0)], p.accent, Stroke::NONE));
             ui.painter().add(egui::Shape::convex_polygon(vec![pos2(c.x, c.y - 12.0), pos2(c.x + 12.0, c.y + 9.0), pos2(c.x + 2.0, c.y + 9.0)], p.accent.gamma_multiply(0.6), Stroke::NONE));
-            ui.label(egui::RichText::new("Prismcap").size(19.0).strong());
-            ui.add_space(14.0);
+            ui.label(egui::RichText::new("Prismcap").size(17.0).strong()).on_hover_text(format!("v{VERSION}"));
+            ui.add_space(18.0);
+            self.tab_pill(ui);
+            ui.add_space(18.0);
             // device pill
             let (dot, text) = if self.connecting.is_some() {
                 (Color32::from_rgb(250, 190, 60), "Connecting…".to_string())
@@ -550,6 +551,34 @@ impl App {
         });
     }
 
+    fn tab_pill(&mut self, ui: &mut egui::Ui) {
+        let p = self.pal;
+        let labels = ["Record", "Stream", "Library", "Settings"];
+        let font = FontId::proportional(13.5);
+        let widths: Vec<f32> = labels.iter().map(|l| ui.painter().layout_no_wrap(l.to_string(), font.clone(), p.text).size().x + 28.0).collect();
+        let total: f32 = widths.iter().sum::<f32>() + 8.0;
+        let (outer, _) = ui.allocate_exact_size(vec2(total, 34.0), Sense::hover());
+        ui.painter().rect(outer, Rounding::same(10.0), p.bg, Stroke::new(1.0f32, p.border));
+        let mut x = outer.min.x + 4.0;
+        for (i, l) in labels.iter().enumerate() {
+            let r = Rect::from_min_size(pos2(x, outer.min.y + 4.0), vec2(widths[i], 26.0));
+            let resp = ui.interact(r, ui.id().with(("tab", i)), Sense::click());
+            let on = self.st.tab == i;
+            if on {
+                ui.painter().rect_filled(r, Rounding::same(7.0), p.surface2);
+            }
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, *l, font.clone(), if on { p.text } else if resp.hovered() { p.text } else { p.dim });
+            if resp.clicked() {
+                self.st.tab = i;
+                if i == 2 {
+                    self.lib.dirty = true;
+                }
+            }
+            x += widths[i];
+        }
+    }
+
+    #[allow(dead_code)]
     fn nav(&mut self, ui: &mut egui::Ui) {
         let p = self.pal;
         let items = [("Record", Icon::Record), ("Stream", Icon::Live), ("Library", Icon::Library), ("Settings", Icon::Settings)];
