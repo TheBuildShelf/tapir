@@ -35,6 +35,8 @@ pub struct App {
     pub update: Option<(String, String)>,
     update_rx: Option<Receiver<Option<(String, String)>>>,
     upd_t: Instant,
+    pub force_check: bool,
+    manual_check: bool,
     dl_rx: Option<Receiver<Result<String, String>>>,
     pub dl_ready: Option<String>,
     pub lib: crate::library::Library,
@@ -97,6 +99,8 @@ impl App {
             update: None,
             update_rx: Some(rx),
             upd_t: Instant::now(),
+            force_check: false,
+            manual_check: false,
             dl_rx: None,
             dl_ready: None,
             lib: crate::library::Library::default(),
@@ -351,7 +355,9 @@ impl App {
                 }
             }
         }
-        if self.st.check_updates && self.update_rx.is_none() && self.update.is_none() && self.upd_t.elapsed() > Duration::from_secs(600) {
+        if (self.st.check_updates || self.force_check) && self.update_rx.is_none() && self.update.is_none() && (self.force_check || self.upd_t.elapsed() > Duration::from_secs(600)) {
+            self.manual_check = self.force_check;
+            self.force_check = false;
             self.upd_t = Instant::now();
             let (tx, rx) = channel();
             self.update_rx = Some(rx);
@@ -362,6 +368,14 @@ impl App {
         if let Some(rx) = &self.update_rx {
             if let Ok(r) = rx.try_recv() {
                 self.update_rx = None;
+                let manual = std::mem::take(&mut self.manual_check);
+                if manual {
+                    match &r {
+                        Some((tag, _)) if crate::app::newer(tag, VERSION) => self.toast(&format!("Update {tag} found, see the top bar")),
+                        Some(_) => self.toast(&format!("You're up to date (Tapir {VERSION})")),
+                        None => self.toast("Couldn't reach GitHub to check for updates"),
+                    }
+                }
                 if let Some((tag, page)) = r {
                     if crate::app::newer(&tag, VERSION) {
                         if self.st.auto_update {

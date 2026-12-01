@@ -208,6 +208,11 @@ impl App {
                 if theme::button(ui, &p, "Open log folder", Kind::Soft, None).clicked() {
                     eng::open_path(&eng::log_dir(), false);
                 }
+                if theme::button(ui, &p, "Check for updates now", Kind::Soft, None).clicked() {
+                    self.force_check = true;
+                    self.update = None;
+                    self.toast("Checking for updates…");
+                }
                 if theme::button(ui, &p, "Project page", Kind::Soft, None).clicked() {
                     eng::open_path("https://github.com/TheBuildShelf/tapir", false);
                 }
