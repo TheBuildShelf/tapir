@@ -570,6 +570,13 @@ impl App {
                 if theme::icon_button(ui, &p, Icon::Pin, "Keep window on top", self.st.topmost).clicked() {
                     self.st.topmost = !self.st.topmost;
                 }
+                let busy = self.update_rx.is_some() || self.dl_rx.is_some();
+                let tip = if busy { "Checking for updates…".to_string() } else { format!("Check for updates (Tapir {VERSION})") };
+                if theme::icon_button(ui, &p, Icon::Refresh, &tip, busy).clicked() && !busy {
+                    self.force_check = true;
+                    self.update = None;
+                    self.toast("Checking for updates…");
+                }
                 {
                     let on = self.stats.replay_on;
                     let label = if on { "Save replay" } else { "Replay off" };

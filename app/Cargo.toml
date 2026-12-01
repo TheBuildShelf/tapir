@@ -1,6 +1,6 @@
 [package]
 name = "tapir"
-version = "0.4.3"
+version = "0.4.4"
 edition = "2021"
 description = "Capture-card recorder and streamer for all Elgato cards (HD60 S/S+/X/Pro, 4K60 S+/Pro/X, Cam Link 4K)"
 license = "MIT"
