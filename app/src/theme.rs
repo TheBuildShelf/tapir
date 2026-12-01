@@ -37,7 +37,7 @@ pub fn pal(light: bool, accent: usize) -> Pal {
             surface2: Color32::from_rgb(238, 238, 240),
             border: Color32::from_rgb(224, 224, 228),
             text: Color32::from_rgb(20, 20, 22),
-            dim: Color32::from_rgb(112, 114, 120),
+            dim: Color32::from_rgb(92, 94, 100),
             accent,
             on_accent: Color32::from_rgb(12, 14, 22),
             red: Color32::from_rgb(222, 52, 68),
@@ -51,7 +51,7 @@ pub fn pal(light: bool, accent: usize) -> Pal {
             surface2: Color32::from_rgb(28, 30, 34),
             border: Color32::from_rgb(38, 40, 45),
             text: Color32::from_rgb(236, 236, 238),
-            dim: Color32::from_rgb(139, 142, 148),
+            dim: Color32::from_rgb(174, 177, 184),
             accent,
             on_accent: Color32::from_rgb(4, 32, 28),
             red: Color32::from_rgb(240, 68, 82),
@@ -116,7 +116,7 @@ pub fn card(ui: &mut Ui, p: &Pal, title: &str, add: impl FnOnce(&mut Ui)) {
     ui.scope(|ui| {
         ui.set_width(ui.available_width());
         if !title.is_empty() {
-            ui.label(egui::RichText::new(title.to_uppercase()).size(11.0).color(p.dim).strong());
+            ui.label(egui::RichText::new(title.to_uppercase()).size(11.5).color(p.dim).strong());
             ui.add_space(2.0);
         }
         add(ui);

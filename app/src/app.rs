@@ -803,10 +803,11 @@ impl App {
     fn mixer(&mut self, ui: &mut egui::Ui) {
         let p = self.pal;
         theme::card(ui, &p, "Audio", |ui| {
-            let mw = 130.0;
+            let mw = 90.0;
+            ui.spacing_mut().slider_width = 90.0;
             // game
             ui.horizontal(|ui| {
-                ui.add_sized([34.0, 20.0], egui::Label::new(egui::RichText::new("Game").strong()));
+                ui.add_sized([34.0, 20.0], egui::Label::new(egui::RichText::new("Game").strong().color(p.text)));
                 let lvl = (self.stats.peak_game as f32 / 32767.0).sqrt();
                 theme::meter(ui, &p, lvl, mw);
                 if ui.add(egui::Slider::new(&mut self.st.volume, 0..=100).show_value(false)).on_hover_text("Monitor volume (what you hear)").changed() {
@@ -816,12 +817,12 @@ impl App {
                 if theme::button(ui, &p, m, if self.st.muted { Kind::Danger } else { Kind::Soft }, Some(70.0)).clicked() {
                     self.st.muted = !self.st.muted;
                 }
-                ui.label(egui::RichText::new(format!("rec {}%", self.st.game_gain)).size(12.0).color(p.dim));
+                ui.label(egui::RichText::new(format!("rec {}%", self.st.game_gain)).size(12.5).color(p.text));
                 ui.add(egui::Slider::new(&mut self.st.game_gain, 0..=150).show_value(false)).on_hover_text("Game level in recordings and streams");
             });
             // mic
             ui.horizontal(|ui| {
-                ui.add_sized([34.0, 20.0], egui::Label::new(egui::RichText::new("Mic").strong()));
+                ui.add_sized([34.0, 20.0], egui::Label::new(egui::RichText::new("Mic").strong().color(p.text)));
                 let lvl = (self.stats.peak_mic as f32 / 32767.0).sqrt();
                 theme::meter(ui, &p, lvl, mw);
                 let cur = if self.st.mic_name.is_empty() { "Off".to_string() } else { self.st.mic_name.clone() };
