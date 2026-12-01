@@ -24,18 +24,12 @@ jobs:
           $v = (Select-String -Path app\Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer\tapir.iss
           if (-not (Test-Path dist\Tapir-Setup.exe)) { throw "installer was not built" }
-      - name: Copy under the old file name (auto-update of v0.3 and older looks for it)
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item target\release\tapir.exe dist\prismcap.exe
       - uses: actions/upload-artifact@v4
         with:
           name: tapir-windows-x64
           path: |
             target/release/tapir.exe
             dist/Tapir-Setup.exe
-            dist/prismcap.exe
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -43,4 +37,3 @@ jobs:
           files: |
             target/release/tapir.exe
             dist/Tapir-Setup.exe
-            dist/prismcap.exe
