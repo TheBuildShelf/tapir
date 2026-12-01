@@ -29,6 +29,7 @@ pub struct TrimState {
     pub want_thumbs: bool,
     pub markers: Vec<f64>,
     pub pan: f32,
+    pub show_crop: bool,
 }
 
 #[derive(Default)]
@@ -235,6 +236,7 @@ impl App {
                 want_thumbs: true,
                 markers: std::fs::read_to_string(format!("{}.markers", it.path)).map(|t| t.lines().filter_map(|l| l.trim().parse::<f64>().ok()).collect()).unwrap_or_default(),
                 pan: 0.5,
+                show_crop: true,
             });
         }
     }
@@ -290,7 +292,18 @@ impl App {
                     if let Some(tx) = &t.tex[i] {
                         let sz = tx.size_vec2();
                         let s = (r.width() / sz.x).min(r.height() / sz.y);
-                        ui.painter().image(tx.id(), Rect::from_center_size(r.center(), sz * s), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
+                        let img = Rect::from_center_size(r.center(), sz * s);
+                        ui.painter().image(tx.id(), img, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
+                        if t.show_crop {
+                            // the 9:16 window that "Vertical 9:16 copy" will keep (full height, moved by the crop slider)
+                            let win_w = (img.height() * 9.0 / 16.0).min(img.width());
+                            let x0 = img.min.x + (img.width() - win_w) * t.pan.clamp(0.0, 1.0);
+                            let win = Rect::from_min_max(pos2(x0, img.min.y), pos2(x0 + win_w, img.max.y));
+                            let shade = egui::Color32::from_black_alpha(165);
+                            ui.painter().rect_filled(Rect::from_min_max(img.min, pos2(win.min.x, img.max.y)), Rounding::ZERO, shade);
+                            ui.painter().rect_filled(Rect::from_min_max(pos2(win.max.x, img.min.y), img.max), Rounding::ZERO, shade);
+                            ui.painter().rect_stroke(win, Rounding::ZERO, egui::Stroke::new(2.0_f32, p.accent));
+                        }
                     }
                     ui.painter().text(r.left_top() + vec2(8.0, 8.0), egui::Align2::LEFT_TOP, if i == 0 { "Start" } else { "End" }, egui::FontId::proportional(12.0), egui::Color32::WHITE);
                 }
@@ -347,6 +360,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("Vertical crop position").size(12.0).color(p.dim));
                 ui.add(egui::Slider::new(&mut t.pan, 0.0..=1.0).show_value(false));
+                ui.checkbox(&mut t.show_crop, "Show on preview");
                 ui.label(egui::RichText::new(if t.pan < 0.33 { "left" } else if t.pan > 0.66 { "right" } else { "center" }).size(12.0).color(p.dim));
             });
         });
