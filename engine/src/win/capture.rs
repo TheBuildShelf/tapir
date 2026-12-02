@@ -19,7 +19,7 @@ fn fourcc_of(sub: &windows::core::GUID) -> String {
 
 const YUY2: u32 = 0x32595559;
 
-/// Choose a native mode (wanted one, or automatic: ~1080p, high frame rate), ask Windows for NV12, and fall back to our own
+/// Choose a native mode (wanted one, or automatic: the card's highest resolution and frame rate), ask Windows for NV12, and fall back to our own
 /// YUY2 converter. Works for any card that exposes a Media Foundation video source (all Elgato cards do).
 pub unsafe fn open_video(act: &windows::Win32::Media::MediaFoundation::IMFActivate, want: Option<(u32, u32, u32)>) -> R<VideoIn> {
     let source: IMFMediaSource = act.ActivateObject()?;
@@ -64,8 +64,9 @@ pub unsafe fn open_video(act: &windows::Win32::Media::MediaFoundation::IMFActiva
                 score -= (wf as i64 - fps as i64).abs() * 2000;
             }
             None => {
-                score -= (1080 - h as i64).abs() * 10;
-                score -= (60 - fps as i64).abs() * 50;
+                // automatic: the card's own best mode, biggest picture first, then the highest frame rate
+                score += (w as i64 * h as i64) / 10;
+                score += fps as i64 * 500;
             }
         }
         if sub == MFVideoFormat_NV12 {

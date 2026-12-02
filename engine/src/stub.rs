@@ -191,7 +191,7 @@ pub fn choose_folder(_title: &str) -> Option<String> {
 }
 pub fn set_autostart(_on: bool) {}
 pub fn log_dir() -> String {
-    String::new()
+    std::env::var("APPDATA").map(|a| format!("{a}\\Tapir")).unwrap_or_default()
 }
 pub fn clipboard_text() -> Option<String> {
     None

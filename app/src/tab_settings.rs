@@ -35,10 +35,10 @@ impl App {
             let _ = key;
             let name_for_modes = if self.st.video_name.is_empty() { self.info.as_ref().map(|i| i.video.clone()).unwrap_or_default() } else { self.st.video_name.clone() };
             let modes = self.modes.get(&name_for_modes).cloned().unwrap_or_default();
-            let mcur = if self.st.mode.is_empty() { "Automatic (1080p, best frame rate)".to_string() } else { self.st.mode.replace('@', " @ ") + " fps" };
+            let mcur = if self.st.mode.is_empty() { "Automatic (card's best resolution and frame rate)".to_string() } else { self.st.mode.replace('@', " @ ") + " fps" };
             theme::row(ui, &p, "Resolution", |ui| {
                 egui::ComboBox::from_id_salt("mode").width(230.0).selected_text(crate::app::trim_text(&mcur, 32)).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.st.mode, String::new(), "Automatic (1080p, best frame rate)");
+                    ui.selectable_value(&mut self.st.mode, String::new(), "Automatic (card's best resolution and frame rate)");
                     for m in &modes {
                         let v = format!("{}x{}@{}", m.w, m.h, m.fps);
                         let l = format!("{}x{} @ {} fps  ({})", m.w, m.h, m.fps, m.fmt);

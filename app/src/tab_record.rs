@@ -37,7 +37,11 @@ impl App {
                 theme::hint(ui, &p, "Connect a capture card to record.");
             }
             if let Some(free) = self.free_space {
-                let bytes_per_s = self.st.bitrate as f64 * 1e6 / 8.0 + 24000.0;
+                let k = self.info.as_ref().map(|i| {
+                    let fps = if self.st.half_fps && i.fps >= 50 { i.fps / 2 } else { i.fps };
+                    (i.w as f64 * i.h as f64 * fps as f64) / (1920.0 * 1080.0 * 60.0)
+                }).unwrap_or(1.0).max(1.0);
+                let bytes_per_s = (self.st.bitrate as f64 * k).min(200.0) * 1e6 / 8.0 + 24000.0;
                 let mins = free as f64 / bytes_per_s / 60.0;
                 theme::hint(ui, &p, &format!("{} free on the recording drive, about {} of footage at this bitrate", theme::fmt_bytes(free), fmt_minutes(mins)));
             }
@@ -72,6 +76,7 @@ impl App {
             theme::row(ui, &p, "Bitrate", |ui| {
                 ui.add(egui::Slider::new(&mut self.st.bitrate, 4..=100).suffix(" Mbps"));
             });
+            theme::hint(ui, &p, "Set for 1080p 60 fps. Bigger or faster pictures (1440p, 4K) automatically get more, and very large ones switch to HEVC.");
             theme::row(ui, &p, "Codec", |ui| {
                 let mut i = self.st.hevc as usize;
                 if theme::seg(ui, &p, &mut i, &["H.264", "HEVC"]) {

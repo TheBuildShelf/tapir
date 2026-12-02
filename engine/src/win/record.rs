@@ -11,6 +11,17 @@ use windows::Win32::Media::MediaFoundation::*;
 
 const NO_BASE: i64 = i64::MIN;
 
+/// The Windows H.264 encoder tops out around 4K30 (level 5.1); above that we switch to HEVC on our own.
+pub fn h264_too_big(w: u32, h: u32, fps: u32) -> bool {
+    w > 4096 || h > 2304 || (w as u64 * h as u64 * fps as u64) > 250_000_000
+}
+
+/// Bitrate for the picture size: the slider value is for 1080p60; bigger or faster pictures get proportionally more.
+pub fn scaled_bitrate(mbps: u32, w: u32, h: u32, fps: u32) -> u32 {
+    let k = (w as f64 * h as f64 * fps as f64) / (1920.0 * 1080.0 * 60.0);
+    (mbps as f64 * k.max(1.0)).round().clamp(1.0, 200.0) as u32 * 1_000_000
+}
+
 pub struct RecParams {
     pub path: String,
     pub w: u32,
